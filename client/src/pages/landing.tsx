@@ -524,7 +524,7 @@ export default function Landing() {
             </div>
           </div>
           <div className="border-t border-border pt-8 mt-8 text-center text-muted-foreground">
-            <p>&copy; Frequency Shift. A Trends Collective Company. Shift Your Frequency, Shift Your Life. All Rights Reserved.</p>
+            <p>&copy; 2024 Frequency Shift. A Trends Collective Company. Shift Your Frequency, Shift Your Life. All Rights Reserved.</p>
           </div>
         </div>
       </footer>
