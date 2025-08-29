@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { isUnauthorizedError } from "@/lib/authUtils";
-import { Music, Zap, Crown, ArrowLeft } from "lucide-react";
+import { Music, Zap, Crown, ArrowLeft, Check } from "lucide-react";
 import { Link } from "wouter";
 
 if (!import.meta.env.VITE_STRIPE_PUBLIC_KEY) {

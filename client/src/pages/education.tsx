@@ -16,7 +16,8 @@ import {
   X,
   Clock,
   Users,
-  Headphones
+  Headphones,
+  Music
 } from "lucide-react";
 
 export default function Education() {

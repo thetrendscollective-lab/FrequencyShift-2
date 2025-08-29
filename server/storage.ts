@@ -138,7 +138,7 @@ export class DatabaseStorage implements IStorage {
     
     const [updated] = await db
       .update(usageTracking)
-      .set({ count: tracking.count + 1 })
+      .set({ count: (tracking.count || 0) + 1 })
       .where(eq(usageTracking.id, tracking.id))
       .returning();
 

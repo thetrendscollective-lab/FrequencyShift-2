@@ -14,7 +14,7 @@ if (!process.env.STRIPE_SECRET_KEY) {
   throw new Error('Missing required Stripe secret: STRIPE_SECRET_KEY');
 }
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY, {
-  apiVersion: "2023-10-16",
+  apiVersion: "2025-08-27.basil",
 });
 
 export async function registerRoutes(app: Express): Promise<Server> {
@@ -24,7 +24,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Auth routes
   app.get('/api/auth/user', isAuthenticated, async (req: any, res) => {
     try {
-      const userId = req.user.claims.sub;
+      const userId = (req.user as any)?.claims?.sub;
       const user = await storage.getUser(userId);
       res.json(user);
     } catch (error) {
@@ -35,7 +35,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   // Object storage routes for audio files
   app.get("/objects/:objectPath(*)", isAuthenticated, async (req, res) => {
-    const userId = req.user?.claims?.sub;
+    const userId = (req.user as any)?.claims?.sub;
     const objectStorageService = new ObjectStorageService();
     try {
       const objectFile = await objectStorageService.getObjectEntityFile(
@@ -68,7 +68,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Audio processing routes
   app.post("/api/audio/upload", isAuthenticated, async (req, res) => {
     try {
-      const userId = req.user?.claims?.sub;
+      const userId = (req.user as any)?.claims?.sub;
       const { filename, objectPath, targetFrequency } = req.body;
 
       if (!filename || !objectPath || !targetFrequency) {
@@ -92,7 +92,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       };
 
       const limit = limits[user?.subscriptionTier as keyof typeof limits] || 0;
-      if (usage.count >= limit) {
+      if ((usage.count || 0) >= limit) {
         return res.status(429).json({ error: "Upload limit reached for your subscription tier" });
       }
 
@@ -124,7 +124,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.post("/api/audio/process", isAuthenticated, async (req, res) => {
     try {
       const { audioFileId } = req.body;
-      const userId = req.user?.claims?.sub;
+      const userId = (req.user as any)?.claims?.sub;
 
       const audioFile = await storage.getAudioFile(audioFileId);
       if (!audioFile || audioFile.userId !== userId) {
@@ -155,7 +155,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.get("/api/audio/status/:id", isAuthenticated, async (req, res) => {
     try {
       const audioFile = await storage.getAudioFile(req.params.id);
-      const userId = req.user?.claims?.sub;
+      const userId = (req.user as any)?.claims?.sub;
 
       if (!audioFile || audioFile.userId !== userId) {
         return res.status(404).json({ error: "Audio file not found" });
@@ -171,7 +171,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Usage tracking routes
   app.get("/api/usage", isAuthenticated, async (req, res) => {
     try {
-      const userId = req.user?.claims?.sub;
+      const userId = (req.user as any)?.claims?.sub;
       const currentDate = new Date();
       const month = currentDate.getMonth() + 1;
       const year = currentDate.getFullYear();
@@ -189,7 +189,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const limit = limits[user?.subscriptionTier as keyof typeof limits] || 0;
 
       res.json({
-        retunesUsed: retuneUsage.count,
+        retunesUsed: retuneUsage.count || 0,
         retunesLimit: limit,
         subscriptionTier: user?.subscriptionTier || "free",
       });
@@ -202,7 +202,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Subscription routes
   app.post('/api/create-subscription', isAuthenticated, async (req, res) => {
     try {
-      const userId = req.user?.claims?.sub;
+      const userId = (req.user as any)?.claims?.sub;
       const { priceId } = req.body;
 
       if (!priceId) {
@@ -257,7 +257,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       if (event.type === 'invoice.payment_succeeded') {
         const invoice = event.data.object as Stripe.Invoice;
-        const subscription = await stripe.subscriptions.retrieve(invoice.subscription as string);
+        const subscription = await stripe.subscriptions.retrieve((invoice as any).subscription as string);
         
         // Update user subscription tier based on price
         const priceId = subscription.items.data[0].price.id;

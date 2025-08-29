@@ -320,7 +320,7 @@ export default function Landing() {
 
       {/* Pricing Section */}
       <section className="py-20 bg-card/30">
-        <div class="container mx-auto px-4">
+        <div className="container mx-auto px-4">
           <div className="text-center mb-16">
             <h2 className="text-4xl font-bold mb-4">Choose Your Frequency</h2>
             <p className="text-muted-foreground text-lg">Start your journey to natural harmony with the perfect plan for you</p>

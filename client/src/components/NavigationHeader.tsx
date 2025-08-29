@@ -52,7 +52,7 @@ export function NavigationHeader() {
               <div className="flex items-center space-x-3">
                 <div className="flex items-center space-x-2">
                   <User className="w-4 h-4" />
-                  <span className="text-sm">{user?.email}</span>
+                  <span className="text-sm">{(user as any)?.email}</span>
                 </div>
                 <Button
                   variant="outline"
@@ -101,7 +101,7 @@ export function NavigationHeader() {
                       <div className="space-y-3">
                         <div className="flex items-center space-x-2">
                           <User className="w-4 h-4" />
-                          <span className="text-sm">{user?.email}</span>
+                          <span className="text-sm">{(user as any)?.email}</span>
                         </div>
                         <Button
                           variant="outline"
