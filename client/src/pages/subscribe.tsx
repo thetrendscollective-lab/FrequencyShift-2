@@ -134,9 +134,9 @@ export default function Subscribe() {
     const createSubscription = async () => {
       try {
         const priceIdMap = {
-          basic: process.env.VITE_STRIPE_BASIC_PRICE_ID || 'price_basic',
-          pro: process.env.VITE_STRIPE_PRO_PRICE_ID || 'price_pro', 
-          studio: process.env.VITE_STRIPE_STUDIO_PRICE_ID || 'price_studio',
+          basic: import.meta.env.VITE_STRIPE_BASIC_PRICE_ID || 'price_basic',
+          pro: import.meta.env.VITE_STRIPE_PRO_PRICE_ID || 'price_pro', 
+          studio: import.meta.env.VITE_STRIPE_STUDIO_PRICE_ID || 'price_studio',
         };
 
         const response = await apiRequest("POST", "/api/create-subscription", { 

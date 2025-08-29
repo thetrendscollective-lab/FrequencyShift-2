@@ -35,7 +35,7 @@ export default function Pricing() {
         'Basic audio recording',
         'Email support'
       ],
-      priceId: process.env.STRIPE_BASIC_PRICE_ID || 'price_basic'
+      priceId: import.meta.env.VITE_STRIPE_BASIC_PRICE_ID || 'price_basic'
     },
     {
       id: 'pro',
@@ -54,7 +54,7 @@ export default function Pricing() {
         'Advanced recording tools',
         'Priority support'
       ],
-      priceId: process.env.STRIPE_PRO_PRICE_ID || 'price_pro'
+      priceId: import.meta.env.VITE_STRIPE_PRO_PRICE_ID || 'price_pro'
     },
     {
       id: 'studio',
@@ -73,7 +73,7 @@ export default function Pricing() {
         'White-label options',
         'Phone & chat support'
       ],
-      priceId: process.env.STRIPE_STUDIO_PRICE_ID || 'price_studio'
+      priceId: import.meta.env.VITE_STRIPE_STUDIO_PRICE_ID || 'price_studio'
     }
   ];
 
