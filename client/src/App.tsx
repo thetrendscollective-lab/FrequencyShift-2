@@ -34,11 +34,16 @@ function Router() {
           <Route path="/education" component={Education} />
           <Route path="/pricing" component={Pricing} />
           <Route path="/subscribe" component={Subscribe} />
+          <Route component={NotFound} />
         </>
       ) : (
-        <Route path="/" component={Landing} />
+        <>
+          <Route path="/" component={Landing} />
+          <Route path="/pricing" component={Pricing} />
+          <Route path="/education" component={Education} />
+          <Route component={Landing} />
+        </>
       )}
-      <Route component={NotFound} />
     </Switch>
   );
 }
