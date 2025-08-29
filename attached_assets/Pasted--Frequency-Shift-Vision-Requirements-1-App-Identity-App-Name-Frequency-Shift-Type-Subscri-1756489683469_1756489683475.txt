@@ -1,0 +1,165 @@
+🌟 Frequency Shift — Vision & Requirements
+1. App Identity
+
+App Name: Frequency Shift
+
+Type: Subscription product (monthly tiers)
+
+Audience: Musicians, producers, sound healers, and everyday people curious about frequency awareness.
+
+2. Core Features
+🎵 Instrument Tuner
+
+Musicians can tune their instruments away from 440 Hz.
+
+Default options: 432 Hz, 444 Hz, and the Solfeggio frequencies (396, 417, 528, 639, 741, 852, 963).
+
+Users can select any healthy frequency as their reference pitch.
+
+🎶 Song Retuner
+
+Upload any song (MP3, WAV).
+
+Retune entire track from 440 Hz to:
+
+432 Hz (natural harmony)
+
+444 Hz (bright/angelic resonance)
+
+Solfeggio set (396–963 Hz)
+
+Or custom healthy frequencies.
+
+Download retuned version.
+
+Subscription tier controls number/length of uploads.
+
+🎤 Music Creation
+
+Users can create their own music within the app, recording directly in the selected frequency.
+
+Compare between different tunings (e.g. switch between 440 vs 432 to feel the difference).
+
+📘 Education Section
+
+A learning hub inside the app where users discover the history and effects of frequencies:
+
+440 Hz (Harmful Frequency)
+
+Adopted as the international standard (ISO 1955), though pushed earlier in the 1930s.
+
+Prior to 440, orchestras often tuned closer to 432 Hz, which many felt was more natural.
+
+Critics say 440 Hz creates dissonance, agitation, and imbalance in the human body and energy field.
+
+It became dominant in mainstream music and media, making it hard for people to escape exposure.
+
+Seen as an “unnatural” tuning that pulls people away from harmony with Earth and consciousness.
+
+432 Hz (Harmony with Nature)
+
+Known as the natural tuning, linked to the Earth’s resonance and cosmic harmony.
+
+Instruments and ancient traditions often aligned near 432 Hz.
+
+Feels heart-centered, peaceful, and expansive.
+
+Associated with creativity, relaxation, and balance.
+
+444 Hz (Bright Angelic Alignment)
+
+Experienced as brilliant, luminous, and uplifting.
+
+Nicknamed the angelic frequency.
+
+Opens clarity, courage, and connection to higher realms.
+
+Used in some orchestras in Europe for extra sparkle and brilliance.
+
+Solfeggio Frequencies (Beneficial Tones)
+
+396 Hz — releases fear & guilt; grounding.
+
+417 Hz — transmutation & new beginnings; forgiveness.
+
+528 Hz — “Love Frequency”; transformation, DNA repair.
+
+639 Hz — harmony in relationships; empathy, unity.
+
+741 Hz — intuition, truth, expression; purification.
+
+852 Hz — spiritual order; dissolves illusion, clarity.
+
+963 Hz — divine connection; unity and crown activation.
+
+Each frequency will have:
+
+A written explanation.
+
+Audio demo (to listen/compare).
+
+Suggested benefits/uses.
+
+3. Subscription Model
+
+Three tiers:
+
+Basic — $2.99/month
+
+Access to education
+
+Basic tuner (432 & 444)
+
+Limited uploads/retunes (e.g. 5 per month)
+
+Pro — $9.99/month
+
+Everything in Basic
+
+Unlock all Solfeggio frequencies
+
+More uploads/retunes (e.g. 50 per month)
+
+Longer audio file support
+
+Studio — $29.99/month
+
+Unlimited uploads & retunes
+
+Access to all features: tuner, Solfeggio, recording, and music creation tools
+
+Batch processing for multiple tracks
+
+Studio-level tools (folders, presets, shareable links)
+
+4. Experiential Component
+
+App includes side-by-side comparisons (listen to 440 vs 432 vs 444 vs Solfeggio).
+
+Interactive: users can toggle between frequencies to feel the difference.
+
+Encourages embodiment — not just education, but lived experience.
+
+5. UX Flow
+
+Landing/Home: Welcome, quick intro, option to explore tuner, retuner, or education.
+
+Tuner: Tune instrument in real-time to chosen healthy frequency.
+
+Retuner: Upload → select target frequency → retune → download.
+
+Education (Learn): Cards for each frequency with text + demo sound.
+
+Pricing Page: Show Basic, Pro, Studio side by side with features and Subscribe buttons.
+
+Account Page: Manage subscription, see tier benefits, upgrade/downgrade.
+
+6. Goals for Developers
+
+App is stable, installable PWA (works on iOS, Android, Desktop).
+
+No crashes when switching frequencies or uploading.
+
+Subscriptions clearly tied to feature access.
+
+All education content baked in, easy to expand later.
