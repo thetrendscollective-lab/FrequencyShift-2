@@ -1,0 +1,149 @@
+import {
+  users,
+  audioFiles,
+  usageTracking,
+  type User,
+  type UpsertUser,
+  type AudioFile,
+  type InsertAudioFile,
+  type UsageTracking,
+  type InsertUsageTracking,
+} from "@shared/schema";
+import { db } from "./db";
+import { eq, and } from "drizzle-orm";
+
+export interface IStorage {
+  // User operations for Replit Auth
+  getUser(id: string): Promise<User | undefined>;
+  upsertUser(user: UpsertUser): Promise<User>;
+  updateUserStripeInfo(userId: string, stripeCustomerId: string, stripeSubscriptionId: string): Promise<User>;
+  updateSubscriptionTier(userId: string, tier: string): Promise<User>;
+
+  // Audio file operations
+  createAudioFile(audioFile: InsertAudioFile): Promise<AudioFile>;
+  getAudioFile(id: string): Promise<AudioFile | undefined>;
+  getUserAudioFiles(userId: string): Promise<AudioFile[]>;
+  updateAudioFileStatus(id: string, status: string): Promise<AudioFile>;
+
+  // Usage tracking operations
+  getOrCreateUsageTracking(userId: string, action: string, month: number, year: number): Promise<UsageTracking>;
+  incrementUsage(userId: string, action: string, month: number, year: number): Promise<UsageTracking>;
+}
+
+export class DatabaseStorage implements IStorage {
+  async getUser(id: string): Promise<User | undefined> {
+    const [user] = await db.select().from(users).where(eq(users.id, id));
+    return user || undefined;
+  }
+
+  async upsertUser(userData: UpsertUser): Promise<User> {
+    const [user] = await db
+      .insert(users)
+      .values(userData)
+      .onConflictDoUpdate({
+        target: users.id,
+        set: {
+          ...userData,
+          updatedAt: new Date(),
+        },
+      })
+      .returning();
+    return user;
+  }
+
+  async updateUserStripeInfo(userId: string, stripeCustomerId: string, stripeSubscriptionId: string): Promise<User> {
+    const [user] = await db
+      .update(users)
+      .set({
+        stripeCustomerId,
+        stripeSubscriptionId,
+        updatedAt: new Date(),
+      })
+      .where(eq(users.id, userId))
+      .returning();
+    return user;
+  }
+
+  async updateSubscriptionTier(userId: string, tier: string): Promise<User> {
+    const [user] = await db
+      .update(users)
+      .set({
+        subscriptionTier: tier,
+        updatedAt: new Date(),
+      })
+      .where(eq(users.id, userId))
+      .returning();
+    return user;
+  }
+
+  async createAudioFile(audioFile: InsertAudioFile): Promise<AudioFile> {
+    const [file] = await db
+      .insert(audioFiles)
+      .values(audioFile)
+      .returning();
+    return file;
+  }
+
+  async getAudioFile(id: string): Promise<AudioFile | undefined> {
+    const [file] = await db.select().from(audioFiles).where(eq(audioFiles.id, id));
+    return file || undefined;
+  }
+
+  async getUserAudioFiles(userId: string): Promise<AudioFile[]> {
+    return await db.select().from(audioFiles).where(eq(audioFiles.userId, userId));
+  }
+
+  async updateAudioFileStatus(id: string, status: string): Promise<AudioFile> {
+    const [file] = await db
+      .update(audioFiles)
+      .set({ status })
+      .where(eq(audioFiles.id, id))
+      .returning();
+    return file;
+  }
+
+  async getOrCreateUsageTracking(userId: string, action: string, month: number, year: number): Promise<UsageTracking> {
+    const [existing] = await db
+      .select()
+      .from(usageTracking)
+      .where(
+        and(
+          eq(usageTracking.userId, userId),
+          eq(usageTracking.action, action),
+          eq(usageTracking.month, month),
+          eq(usageTracking.year, year)
+        )
+      );
+
+    if (existing) {
+      return existing;
+    }
+
+    const [newTracking] = await db
+      .insert(usageTracking)
+      .values({
+        userId,
+        action,
+        month,
+        year,
+        count: 0,
+      })
+      .returning();
+
+    return newTracking;
+  }
+
+  async incrementUsage(userId: string, action: string, month: number, year: number): Promise<UsageTracking> {
+    const tracking = await this.getOrCreateUsageTracking(userId, action, month, year);
+    
+    const [updated] = await db
+      .update(usageTracking)
+      .set({ count: tracking.count + 1 })
+      .where(eq(usageTracking.id, tracking.id))
+      .returning();
+
+    return updated;
+  }
+}
+
+export const storage = new DatabaseStorage();

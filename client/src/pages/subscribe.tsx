@@ -1,0 +1,325 @@
+import { useState, useEffect } from "react";
+import { useLocation } from "wouter";
+import { NavigationHeader } from "@/components/NavigationHeader";
+import { useAuth } from "@/hooks/useAuth";
+import { useStripe, Elements, PaymentElement, useElements } from '@stripe/react-stripe-js';
+import { loadStripe } from '@stripe/stripe-js';
+import { apiRequest } from "@/lib/queryClient";
+import { useToast } from "@/hooks/use-toast";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { isUnauthorizedError } from "@/lib/authUtils";
+import { Music, Zap, Crown, ArrowLeft } from "lucide-react";
+import { Link } from "wouter";
+
+if (!import.meta.env.VITE_STRIPE_PUBLIC_KEY) {
+  throw new Error('Missing required Stripe key: VITE_STRIPE_PUBLIC_KEY');
+}
+const stripePromise = loadStripe(import.meta.env.VITE_STRIPE_PUBLIC_KEY);
+
+const SubscribeForm = ({ selectedPlan }: { selectedPlan: string }) => {
+  const stripe = useStripe();
+  const elements = useElements();
+  const { toast } = useToast();
+  const [isProcessing, setIsProcessing] = useState(false);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+
+    if (!stripe || !elements) {
+      return;
+    }
+
+    setIsProcessing(true);
+
+    try {
+      const { error } = await stripe.confirmPayment({
+        elements,
+        confirmParams: {
+          return_url: `${window.location.origin}?payment=success`,
+        },
+      });
+
+      if (error) {
+        toast({
+          title: "Payment Failed",
+          description: error.message,
+          variant: "destructive",
+        });
+      }
+    } catch (error) {
+      toast({
+        title: "Payment Error",
+        description: "An unexpected error occurred during payment processing.",
+        variant: "destructive",
+      });
+    } finally {
+      setIsProcessing(false);
+    }
+  };
+
+  return (
+    <form onSubmit={handleSubmit} className="space-y-6">
+      <div className="bg-muted/50 rounded-lg p-4">
+        <PaymentElement />
+      </div>
+      
+      <Button 
+        type="submit" 
+        className="w-full bg-primary hover:bg-primary/90 text-primary-foreground py-3 text-lg font-semibold"
+        disabled={!stripe || isProcessing}
+        data-testid="button-confirm-payment"
+      >
+        {isProcessing ? 'Processing...' : 'Start Your Free Trial'}
+      </Button>
+      
+      <p className="text-xs text-muted-foreground text-center">
+        You won't be charged during your 7-day free trial. Cancel anytime.
+      </p>
+    </form>
+  );
+};
+
+export default function Subscribe() {
+  const { isAuthenticated, isLoading, user } = useAuth();
+  const { toast } = useToast();
+  const [location] = useLocation();
+  const [clientSecret, setClientSecret] = useState("");
+  const [selectedPlan, setSelectedPlan] = useState("basic");
+
+  // Redirect if not authenticated
+  useEffect(() => {
+    if (!isLoading && !isAuthenticated) {
+      toast({
+        title: "Unauthorized",
+        description: "You are logged out. Logging in again...",
+        variant: "destructive",
+      });
+      setTimeout(() => {
+        window.location.href = "/api/login";
+      }, 500);
+      return;
+    }
+  }, [isAuthenticated, isLoading, toast]);
+
+  // Get plan from URL params
+  useEffect(() => {
+    const params = new URLSearchParams(location.split('?')[1] || '');
+    const plan = params.get('plan');
+    if (plan && ['basic', 'pro', 'studio'].includes(plan)) {
+      setSelectedPlan(plan);
+    }
+  }, [location]);
+
+  // Check for payment success
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('payment') === 'success') {
+      toast({
+        title: "Payment Successful",
+        description: "Welcome to Frequency Shift! Your subscription is now active.",
+      });
+      // Redirect to home after showing success message
+      setTimeout(() => {
+        window.location.href = '/';
+      }, 2000);
+    }
+  }, [toast]);
+
+  useEffect(() => {
+    if (!isAuthenticated || !selectedPlan) return;
+
+    // Create subscription when component mounts
+    const createSubscription = async () => {
+      try {
+        const priceIdMap = {
+          basic: process.env.VITE_STRIPE_BASIC_PRICE_ID || 'price_basic',
+          pro: process.env.VITE_STRIPE_PRO_PRICE_ID || 'price_pro', 
+          studio: process.env.VITE_STRIPE_STUDIO_PRICE_ID || 'price_studio',
+        };
+
+        const response = await apiRequest("POST", "/api/create-subscription", { 
+          priceId: priceIdMap[selectedPlan as keyof typeof priceIdMap]
+        });
+        const data = await response.json();
+        setClientSecret(data.clientSecret);
+      } catch (error) {
+        if (isUnauthorizedError(error)) {
+          toast({
+            title: "Unauthorized", 
+            description: "You are logged out. Logging in again...",
+            variant: "destructive",
+          });
+          setTimeout(() => {
+            window.location.href = "/api/login";
+          }, 500);
+          return;
+        }
+        
+        toast({
+          title: "Subscription Error",
+          description: "Failed to create subscription. Please try again.",
+          variant: "destructive",
+        });
+      }
+    };
+
+    createSubscription();
+  }, [isAuthenticated, selectedPlan, toast]);
+
+  const planDetails = {
+    basic: {
+      name: 'Basic',
+      price: '$2.99',
+      icon: Music,
+      color: 'text-green-400',
+      bgColor: 'bg-green-500/20',
+      features: ['Basic tuner access', '5 retunes per month', 'Education content']
+    },
+    pro: {
+      name: 'Pro', 
+      price: '$9.99',
+      icon: Zap,
+      color: 'text-purple-400',
+      bgColor: 'bg-purple-500/20',
+      features: ['All Solfeggio frequencies', '50 retunes per month', 'Advanced tools']
+    },
+    studio: {
+      name: 'Studio',
+      price: '$29.99', 
+      icon: Crown,
+      color: 'text-amber-400',
+      bgColor: 'bg-amber-500/20',
+      features: ['Unlimited retunes', 'Batch processing', 'Studio tools']
+    }
+  };
+
+  const plan = planDetails[selectedPlan as keyof typeof planDetails];
+  const Icon = plan?.icon || Music;
+
+  if (isLoading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-background">
+        <div className="animate-spin w-8 h-8 border-4 border-primary border-t-transparent rounded-full" />
+      </div>
+    );
+  }
+
+  if (!clientSecret && isAuthenticated) {
+    return (
+      <div className="min-h-screen bg-background text-foreground">
+        <NavigationHeader />
+        <div className="container mx-auto px-4 py-8">
+          <div className="max-w-md mx-auto">
+            <Card>
+              <CardContent className="p-8 text-center">
+                <div className="animate-spin w-8 h-8 border-4 border-primary border-t-transparent rounded-full mx-auto mb-4" />
+                <h3 className="text-lg font-semibold mb-2">Setting Up Your Subscription</h3>
+                <p className="text-muted-foreground">Please wait while we prepare your payment...</p>
+              </CardContent>
+            </Card>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen bg-background text-foreground">
+      <NavigationHeader />
+
+      <div className="container mx-auto px-4 py-8">
+        <div className="max-w-2xl mx-auto">
+          {/* Back Button */}
+          <Link href="/pricing">
+            <Button variant="ghost" className="mb-6" data-testid="button-back-pricing">
+              <ArrowLeft className="w-4 h-4 mr-2" />
+              Back to Pricing
+            </Button>
+          </Link>
+
+          <div className="text-center mb-8">
+            <h1 className="text-3xl font-bold mb-4">Complete Your Subscription</h1>
+            <p className="text-muted-foreground">Start your 7-day free trial and transform your sound today</p>
+          </div>
+
+          {/* Selected Plan Summary */}
+          {plan && (
+            <Card className="mb-8">
+              <CardContent className="p-6">
+                <div className="flex items-center gap-4 mb-4">
+                  <div className={`w-12 h-12 ${plan.bgColor} rounded-full flex items-center justify-center`}>
+                    <Icon className={`w-6 h-6 ${plan.color}`} />
+                  </div>
+                  <div className="flex-1">
+                    <div className="flex items-center gap-3">
+                      <h3 className="text-xl font-bold">{plan.name} Plan</h3>
+                      <Badge className={`${plan.bgColor} ${plan.color} border-0`}>
+                        Selected
+                      </Badge>
+                    </div>
+                    <p className="text-2xl font-bold">{plan.price}<span className="text-base text-muted-foreground">/month</span></p>
+                  </div>
+                </div>
+                <div className="text-sm text-muted-foreground">
+                  <p className="mb-2">Includes:</p>
+                  <ul className="space-y-1">
+                    {plan.features.map((feature, index) => (
+                      <li key={index}>• {feature}</li>
+                    ))}
+                  </ul>
+                </div>
+              </CardContent>
+            </Card>
+          )}
+
+          {/* Payment Form */}
+          <Card>
+            <CardContent className="p-8">
+              <h3 className="text-lg font-semibold mb-6">Payment Information</h3>
+              
+              {clientSecret ? (
+                <Elements stripe={stripePromise} options={{ clientSecret }}>
+                  <SubscribeForm selectedPlan={selectedPlan} />
+                </Elements>
+              ) : (
+                <div className="text-center py-8">
+                  <div className="animate-spin w-8 h-8 border-4 border-primary border-t-transparent rounded-full mx-auto mb-4" />
+                  <p className="text-muted-foreground">Loading payment form...</p>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+
+          {/* Trust Indicators */}
+          <div className="text-center mt-8 space-y-4">
+            <div className="flex items-center justify-center gap-6 text-xs text-muted-foreground">
+              <div className="flex items-center gap-2">
+                <div className="w-4 h-4 bg-green-500 rounded-full flex items-center justify-center">
+                  <Check className="w-3 h-3 text-white" />
+                </div>
+                Secure Payment
+              </div>
+              <div className="flex items-center gap-2">
+                <div className="w-4 h-4 bg-blue-500 rounded-full flex items-center justify-center">
+                  <Check className="w-3 h-3 text-white" />
+                </div>
+                7-Day Free Trial
+              </div>
+              <div className="flex items-center gap-2">
+                <div className="w-4 h-4 bg-purple-500 rounded-full flex items-center justify-center">
+                  <Check className="w-3 h-3 text-white" />
+                </div>
+                Cancel Anytime
+              </div>
+            </div>
+            <p className="text-xs text-muted-foreground">
+              Payments processed securely by Stripe. Your card information is never stored on our servers.
+            </p>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

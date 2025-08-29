@@ -1,0 +1,138 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --background: hsl(240, 10%, 6%);
+  --foreground: hsl(0, 0%, 98%);
+  --card: hsl(240, 10%, 8%);
+  --card-foreground: hsl(0, 0%, 95%);
+  --popover: hsl(240, 10%, 8%);
+  --popover-foreground: hsl(0, 0%, 95%);
+  --primary: hsl(263, 70%, 50%);
+  --primary-foreground: hsl(0, 0%, 98%);
+  --secondary: hsl(240, 4%, 16%);
+  --secondary-foreground: hsl(0, 0%, 98%);
+  --muted: hsl(240, 5%, 15%);
+  --muted-foreground: hsl(240, 5%, 64%);
+  --accent: hsl(280, 60%, 60%);
+  --accent-foreground: hsl(0, 0%, 98%);
+  --destructive: hsl(0, 63%, 31%);
+  --destructive-foreground: hsl(0, 0%, 98%);
+  --border: hsl(240, 6%, 20%);
+  --input: hsl(240, 6%, 20%);
+  --ring: hsl(263, 70%, 50%);
+  --chart-1: hsl(203, 88%, 53%);
+  --chart-2: hsl(160, 100%, 36%);
+  --chart-3: hsl(42, 93%, 56%);
+  --chart-4: hsl(147, 79%, 42%);
+  --chart-5: hsl(341, 75%, 51%);
+  --sidebar: hsl(240, 10%, 8%);
+  --sidebar-foreground: hsl(0, 0%, 95%);
+  --sidebar-primary: hsl(263, 70%, 50%);
+  --sidebar-primary-foreground: hsl(0, 0%, 98%);
+  --sidebar-accent: hsl(280, 60%, 60%);
+  --sidebar-accent-foreground: hsl(0, 0%, 98%);
+  --sidebar-border: hsl(240, 6%, 20%);
+  --sidebar-ring: hsl(263, 70%, 50%);
+  --font-sans: Inter, sans-serif;
+  --font-serif: Georgia, serif;
+  --font-mono: Menlo, monospace;
+  --radius: 0.75rem;
+  --shadow-2xs: 0px 2px 0px 0px hsl(263, 70%, 50% / 0.00);
+  --shadow-xs: 0px 2px 0px 0px hsl(263, 70%, 50% / 0.00);
+  --shadow-sm: 0px 2px 0px 0px hsl(263, 70%, 50% / 0.00), 0px 1px 2px -1px hsl(263, 70%, 50% / 0.00);
+  --shadow: 0px 2px 0px 0px hsl(263, 70%, 50% / 0.00), 0px 1px 2px -1px hsl(263, 70%, 50% / 0.00);
+  --shadow-md: 0px 2px 0px 0px hsl(263, 70%, 50% / 0.00), 0px 2px 4px -1px hsl(263, 70%, 50% / 0.00);
+  --shadow-lg: 0px 2px 0px 0px hsl(263, 70%, 50% / 0.00), 0px 4px 6px -1px hsl(263, 70%, 50% / 0.00);
+  --shadow-xl: 0px 2px 0px 0px hsl(263, 70%, 50% / 0.00), 0px 8px 10px -1px hsl(263, 70%, 50% / 0.00);
+  --shadow-2xl: 0px 2px 0px 0px hsl(263, 70%, 50% / 0.00);
+  --tracking-normal: 0em;
+  --spacing: 0.25rem;
+}
+
+.light {
+  --background: hsl(0, 0%, 100%);
+  --foreground: hsl(210, 25%, 8%);
+  --card: hsl(180, 7%, 97%);
+  --card-foreground: hsl(210, 25%, 8%);
+  --popover: hsl(0, 0%, 100%);
+  --popover-foreground: hsl(210, 25%, 8%);
+  --primary: hsl(263, 70%, 50%);
+  --primary-foreground: hsl(0, 0%, 98%);
+  --secondary: hsl(210, 25%, 8%);
+  --secondary-foreground: hsl(0, 0%, 100%);
+  --muted: hsl(240, 2%, 90%);
+  --muted-foreground: hsl(210, 25%, 8%);
+  --accent: hsl(280, 60%, 60%);
+  --accent-foreground: hsl(0, 0%, 98%);
+  --destructive: hsl(356, 91%, 54%);
+  --destructive-foreground: hsl(0, 0%, 98%);
+  --border: hsl(201, 30%, 91%);
+  --input: hsl(200, 23%, 97%);
+  --ring: hsl(263, 70%, 50%);
+}
+
+.frequency-432 { 
+  background: linear-gradient(135deg, #f59e0b, #d97706); 
+}
+
+.frequency-444 { 
+  background: linear-gradient(135deg, #64748b, #475569); 
+}
+
+.frequency-solfeggio { 
+  background: linear-gradient(135deg, #ef4444, #f97316, #eab308, #22c55e, #06b6d4, #3b82f6, #8b5cf6); 
+}
+
+.frequency-harmful { 
+  background: linear-gradient(135deg, #dc2626, #991b1b); 
+}
+
+.audio-wave {
+  background: linear-gradient(90deg, 
+      hsl(var(--primary)) 0%, 
+      hsl(var(--accent)) 25%, 
+      hsl(var(--primary)) 50%, 
+      hsl(var(--accent)) 75%, 
+      hsl(var(--primary)) 100%);
+  background-size: 200% 100%;
+  animation: wave 3s ease-in-out infinite;
+}
+
+@keyframes wave {
+  0%, 100% { background-position: 200% 0; }
+  50% { background-position: -200% 0; }
+}
+
+.subscription-basic { 
+  border-color: #10b981; 
+}
+
+.subscription-pro { 
+  border-color: #8b5cf6; 
+}
+
+.subscription-studio { 
+  border-color: #f59e0b; 
+}
+
+.frequency-selector {
+  transition: all 0.3s ease;
+}
+
+.frequency-selector:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 25px rgba(0, 0, 0, 0.3);
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+
+  body {
+    @apply font-sans antialiased bg-background text-foreground;
+  }
+}

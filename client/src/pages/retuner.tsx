@@ -1,0 +1,410 @@
+import { useState } from "react";
+import { NavigationHeader } from "@/components/NavigationHeader";
+import { ObjectUploader } from "@/components/ObjectUploader";
+import { AudioPlayer } from "@/components/AudioPlayer";
+import { useAuth } from "@/hooks/useAuth";
+import { useQuery, useMutation } from "@tanstack/react-query";
+import { queryClient, apiRequest } from "@/lib/queryClient";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { Progress } from "@/components/ui/progress";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { useToast } from "@/hooks/use-toast";
+import { isUnauthorizedError } from "@/lib/authUtils";
+import { frequencies } from "@/lib/frequencyData";
+import { Link } from "wouter";
+import { 
+  Upload, 
+  Download, 
+  Loader, 
+  Music, 
+  Zap, 
+  Crown, 
+  AlertCircle,
+  CheckCircle,
+  Settings
+} from "lucide-react";
+import type { UploadResult } from "@uppy/core";
+import { useEffect } from "react";
+
+export default function Retuner() {
+  const { isAuthenticated, isLoading, user } = useAuth();
+  const { toast } = useToast();
+  
+  const [selectedFrequency, setSelectedFrequency] = useState(432);
+  const [uploadedFile, setUploadedFile] = useState<string | null>(null);
+  const [processingAudioId, setProcessingAudioId] = useState<string | null>(null);
+
+  // Redirect if not authenticated
+  useEffect(() => {
+    if (!isLoading && !isAuthenticated) {
+      toast({
+        title: "Unauthorized",
+        description: "You are logged out. Logging in again...",
+        variant: "destructive",
+      });
+      setTimeout(() => {
+        window.location.href = "/api/login";
+      }, 500);
+      return;
+    }
+  }, [isAuthenticated, isLoading, toast]);
+
+  const { data: usage } = useQuery({
+    queryKey: ["/api/usage"],
+  });
+
+  // Poll for processing status if we have a processing audio ID
+  const { data: processingStatus } = useQuery({
+    queryKey: ["/api/audio/status", processingAudioId],
+    enabled: !!processingAudioId,
+    refetchInterval: 2000,
+  });
+
+  // Stop polling when processing is complete
+  useEffect(() => {
+    if (processingStatus?.status === "completed" || processingStatus?.status === "failed") {
+      setProcessingAudioId(null);
+      if (processingStatus?.status === "completed") {
+        toast({
+          title: "Processing Complete",
+          description: "Your audio has been successfully retuned!",
+        });
+      } else {
+        toast({
+          title: "Processing Failed",
+          description: "There was an error processing your audio file.",
+          variant: "destructive",
+        });
+      }
+      queryClient.invalidateQueries({ queryKey: ["/api/usage"] });
+    }
+  }, [processingStatus, toast]);
+
+  const uploadMutation = useMutation({
+    mutationFn: async ({ filename, objectPath }: { filename: string; objectPath: string }) => {
+      const response = await apiRequest("POST", "/api/audio/upload", {
+        filename,
+        objectPath,
+        targetFrequency: selectedFrequency,
+      });
+      return response.json();
+    },
+    onSuccess: (data) => {
+      toast({
+        title: "Upload Successful",
+        description: "Your audio file has been uploaded. Starting processing...",
+      });
+      setProcessingAudioId(data.audioFileId);
+      handleProcessAudio(data.audioFileId);
+      queryClient.invalidateQueries({ queryKey: ["/api/usage"] });
+    },
+    onError: (error) => {
+      if (isUnauthorizedError(error)) {
+        toast({
+          title: "Unauthorized",
+          description: "You are logged out. Logging in again...",
+          variant: "destructive",
+        });
+        setTimeout(() => {
+          window.location.href = "/api/login";
+        }, 500);
+        return;
+      }
+      
+      let errorMessage = "Failed to upload audio file";
+      if (error.message.includes("429")) {
+        errorMessage = "Upload limit reached for your subscription tier";
+      }
+      
+      toast({
+        title: "Upload Failed",
+        description: errorMessage,
+        variant: "destructive",
+      });
+    },
+  });
+
+  const processMutation = useMutation({
+    mutationFn: async (audioFileId: string) => {
+      const response = await apiRequest("POST", "/api/audio/process", {
+        audioFileId,
+      });
+      return response.json();
+    },
+  });
+
+  const handleGetUploadParameters = async () => {
+    const response = await apiRequest("POST", "/api/objects/upload");
+    const data = await response.json();
+    return {
+      method: "PUT" as const,
+      url: data.uploadURL,
+    };
+  };
+
+  const handleUploadComplete = (result: UploadResult<Record<string, unknown>, Record<string, unknown>>) => {
+    if (result.successful.length > 0) {
+      const file = result.successful[0];
+      uploadMutation.mutate({
+        filename: file.name,
+        objectPath: file.uploadURL,
+      });
+      setUploadedFile(file.name);
+    }
+  };
+
+  const handleProcessAudio = (audioFileId: string) => {
+    processMutation.mutate(audioFileId);
+  };
+
+  const getTierInfo = (tier: string) => {
+    switch (tier) {
+      case 'basic':
+        return { name: 'Basic', icon: Music, color: 'text-green-400', bgColor: 'bg-green-500/20' };
+      case 'pro':
+        return { name: 'Pro', icon: Zap, color: 'text-purple-400', bgColor: 'bg-purple-500/20' };
+      case 'studio':
+        return { name: 'Studio', icon: Crown, color: 'text-amber-400', bgColor: 'bg-amber-500/20' };
+      default:
+        return { name: 'Free', icon: Music, color: 'text-gray-400', bgColor: 'bg-gray-500/20' };
+    }
+  };
+
+  const tierInfo = getTierInfo(user?.subscriptionTier || 'free');
+  const TierIcon = tierInfo.icon;
+
+  const getAvailableTargetFrequencies = () => {
+    const tier = user?.subscriptionTier || 'free';
+    
+    switch (tier) {
+      case 'free':
+        return [];
+      case 'basic':
+        return frequencies.filter(f => [432, 444].includes(f.frequency));
+      case 'pro':
+      case 'studio':
+        return frequencies.filter(f => f.frequency !== 440);
+      default:
+        return [];
+    }
+  };
+
+  const availableTargetFrequencies = getAvailableTargetFrequencies();
+  const usagePercentage = usage ? Math.min((usage.retunesUsed / Math.max(usage.retunesLimit, 1)) * 100, 100) : 0;
+  const canUpload = usage ? usage.retunesUsed < usage.retunesLimit : false;
+
+  if (isLoading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-background">
+        <div className="animate-spin w-8 h-8 border-4 border-primary border-t-transparent rounded-full" />
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen bg-background text-foreground">
+      <NavigationHeader />
+
+      <div className="container mx-auto px-4 py-8">
+        <div className="max-w-4xl mx-auto">
+          <div className="text-center mb-12">
+            <h1 className="text-4xl font-bold mb-4">Song Retuner</h1>
+            <p className="text-muted-foreground text-lg">Transform any song from 440Hz to healing frequencies</p>
+          </div>
+
+          {/* Usage Display */}
+          {usage && (
+            <Card className="mb-8">
+              <CardContent className="p-6">
+                <div className="flex items-center justify-between mb-4">
+                  <div className="flex items-center gap-3">
+                    <Badge className={`${tierInfo.bgColor} ${tierInfo.color} border-0`} data-testid="badge-retuner-tier">
+                      <TierIcon className="w-4 h-4 mr-1" />
+                      {tierInfo.name} Plan
+                    </Badge>
+                    <span className="text-sm text-muted-foreground">
+                      {usage.retunesUsed} / {usage.retunesLimit === Infinity ? '∞' : usage.retunesLimit} retunes used this month
+                    </span>
+                  </div>
+                  <Link href="/pricing">
+                    <Button variant="outline" size="sm" data-testid="button-manage-plan">
+                      <Settings className="w-4 h-4 mr-2" />
+                      Manage Plan
+                    </Button>
+                  </Link>
+                </div>
+                {usage.retunesLimit !== Infinity && (
+                  <Progress value={usagePercentage} className="h-3" />
+                )}
+              </CardContent>
+            </Card>
+          )}
+
+          {/* Check if user has access */}
+          {(!user?.subscriptionTier || user.subscriptionTier === 'free') ? (
+            <Card className="border-amber-500/50">
+              <CardContent className="p-6 text-center">
+                <AlertCircle className="w-12 h-12 text-amber-400 mx-auto mb-4" />
+                <h3 className="text-xl font-semibold mb-4">Upgrade to Access Song Retuning</h3>
+                <p className="text-muted-foreground mb-6">
+                  Transform your music library with healing frequencies. Start with our Basic plan to retune up to 5 songs per month.
+                </p>
+                <Link href="/pricing">
+                  <Button className="bg-primary hover:bg-primary/90" data-testid="button-upgrade-retuner">
+                    View Plans & Start Free Trial
+                  </Button>
+                </Link>
+              </CardContent>
+            </Card>
+          ) : !canUpload ? (
+            <Card className="border-red-500/50">
+              <CardContent className="p-6 text-center">
+                <AlertCircle className="w-12 h-12 text-red-400 mx-auto mb-4" />
+                <h3 className="text-xl font-semibold mb-4">Monthly Limit Reached</h3>
+                <p className="text-muted-foreground mb-6">
+                  You've used all {usage?.retunesLimit} retunes for this month. Upgrade to a higher tier for more conversions.
+                </p>
+                <Link href="/pricing">
+                  <Button className="bg-primary hover:bg-primary/90" data-testid="button-upgrade-limit">
+                    Upgrade Plan
+                  </Button>
+                </Link>
+              </CardContent>
+            </Card>
+          ) : (
+            <Card className="bg-card border border-border">
+              <CardContent className="p-8">
+                {/* Target Frequency Selection */}
+                <div className="mb-8">
+                  <label className="block text-sm font-medium mb-4">Select Target Frequency</label>
+                  <Select value={selectedFrequency.toString()} onValueChange={(value) => setSelectedFrequency(parseInt(value))}>
+                    <SelectTrigger className="w-full" data-testid="select-target-frequency">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {availableTargetFrequencies.map((freq) => (
+                        <SelectItem key={freq.frequency} value={freq.frequency.toString()}>
+                          {freq.frequency} Hz - {freq.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                {/* Upload Area */}
+                <div className="mb-8">
+                  {!uploadedFile ? (
+                    <ObjectUploader
+                      maxNumberOfFiles={1}
+                      maxFileSize={52428800} // 50MB
+                      acceptedFileTypes={['.mp3', '.wav', '.m4a', '.aac']}
+                      onGetUploadParameters={handleGetUploadParameters}
+                      onComplete={handleUploadComplete}
+                      buttonClassName="w-full h-32 border-2 border-dashed border-border rounded-xl hover:border-primary/50 transition-colors group"
+                    >
+                      <div className="flex flex-col items-center">
+                        <div className="w-16 h-16 bg-primary/20 rounded-full flex items-center justify-center mb-4 group-hover:bg-primary/30 transition-colors">
+                          <Upload className="w-8 h-8 text-primary" />
+                        </div>
+                        <h3 className="text-xl font-semibold mb-2">Upload Your Song</h3>
+                        <p className="text-muted-foreground mb-2">Click to select your MP3, WAV, M4A, or AAC file</p>
+                        <p className="text-sm text-muted-foreground">Maximum file size: 50MB</p>
+                      </div>
+                    </ObjectUploader>
+                  ) : (
+                    <div className="bg-background rounded-xl p-6 text-center">
+                      <CheckCircle className="w-12 h-12 text-green-400 mx-auto mb-4" />
+                      <h3 className="text-lg font-semibold mb-2">File Uploaded</h3>
+                      <p className="text-muted-foreground mb-4" data-testid="text-uploaded-filename">{uploadedFile}</p>
+                      <p className="text-sm text-muted-foreground">
+                        Converting to {frequencies.find(f => f.frequency === selectedFrequency)?.name} ({selectedFrequency} Hz)
+                      </p>
+                    </div>
+                  )}
+                </div>
+
+                {/* Processing Status */}
+                {processingAudioId && (
+                  <div className="bg-background rounded-xl p-6 mb-6">
+                    <div className="flex items-center gap-4">
+                      <div className="w-12 h-12 bg-primary/20 rounded-full flex items-center justify-center">
+                        <Loader className="w-6 h-6 text-primary animate-spin" />
+                      </div>
+                      <div className="flex-1">
+                        <div className="text-lg font-semibold mb-2" data-testid="text-processing-status">Processing Your Song...</div>
+                        <div className="w-full bg-secondary rounded-full h-2">
+                          <div className="bg-primary h-2 rounded-full transition-all duration-300 animate-pulse" style={{width: "65%"}}></div>
+                        </div>
+                        <div className="text-sm text-muted-foreground mt-2">
+                          Converting to {selectedFrequency} Hz • This may take a few minutes
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {/* Before/After Comparison */}
+                {uploadedFile && !processingAudioId && (
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
+                    <div>
+                      <h4 className="text-sm font-medium mb-3 flex items-center gap-2">
+                        <span className="w-3 h-3 bg-red-500 rounded-full"></span>
+                        Original (440 Hz)
+                      </h4>
+                      <AudioPlayer 
+                        frequency={440}
+                        name="Original Version"
+                      />
+                    </div>
+                    <div>
+                      <h4 className="text-sm font-medium mb-3 flex items-center gap-2">
+                        <span className="w-3 h-3 bg-green-500 rounded-full"></span>
+                        Retuned ({selectedFrequency} Hz)
+                      </h4>
+                      <AudioPlayer 
+                        frequency={selectedFrequency}
+                        name="Retuned Version"
+                      />
+                    </div>
+                  </div>
+                )}
+
+                {/* Download Section */}
+                {uploadedFile && !processingAudioId && (
+                  <div className="text-center">
+                    <Button 
+                      className="bg-primary hover:bg-primary/90 text-primary-foreground px-8 py-4 text-lg font-semibold"
+                      data-testid="button-download-retuned"
+                    >
+                      <Download className="w-5 h-5 mr-2" />
+                      Download Retuned Song
+                    </Button>
+                    <p className="text-sm text-muted-foreground mt-4">
+                      Your retuned song is ready for download in high quality.
+                    </p>
+                  </div>
+                )}
+
+                {/* Instructions */}
+                {!uploadedFile && (
+                  <div className="bg-muted/50 rounded-lg p-6">
+                    <h4 className="font-semibold mb-3">How it Works:</h4>
+                    <ol className="space-y-2 text-sm text-muted-foreground">
+                      <li>1. Select your desired target frequency from the dropdown above</li>
+                      <li>2. Upload your audio file (MP3, WAV, M4A, or AAC format)</li>
+                      <li>3. Our algorithms will analyze and retune your song from 440Hz</li>
+                      <li>4. Download the transformed version with enhanced harmony</li>
+                      <li>5. Compare the before and after to feel the difference</li>
+                    </ol>
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
