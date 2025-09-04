@@ -9,7 +9,8 @@ import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/hooks/use-toast";
 import { isUnauthorizedError } from "@/lib/authUtils";
 import { frequencies, getFrequencyByValue } from "@/lib/frequencyData";
-import { Mic, MicOff, Settings } from "lucide-react";
+import { Mic, MicOff, Settings, Music } from "lucide-react";
+import { Link } from "wouter";
 
 export default function Tuner() {
   const { isAuthenticated, isLoading, user } = useAuth();
@@ -56,6 +57,23 @@ export default function Tuner() {
 
   const availableFrequencies = getAvailableFrequencies();
   const selectedFreqInfo = getFrequencyByValue(referenceFreq);
+
+  const getTierInfo = () => {
+    const tier = user?.subscriptionTier || 'free';
+    switch (tier) {
+      case 'basic':
+        return { name: 'Basic', color: 'text-green-400', bgColor: 'bg-green-500/20', icon: Mic };
+      case 'pro':
+        return { name: 'Pro', color: 'text-purple-400', bgColor: 'bg-purple-500/20', icon: Settings };
+      case 'studio':
+        return { name: 'Studio', color: 'text-amber-400', bgColor: 'bg-amber-500/20', icon: Settings };
+      default:
+        return { name: 'Free', color: 'text-gray-400', bgColor: 'bg-gray-500/20', icon: MicOff };
+    }
+  };
+
+  const tierInfo = getTierInfo();
+  const TierIcon = tierInfo.icon;
 
   const handleStartListening = async () => {
     try {
