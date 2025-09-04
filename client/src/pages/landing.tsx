@@ -55,6 +55,7 @@ export default function Landing() {
                 variant="outline"
                 size="lg"
                 className="border border-border hover:bg-card text-foreground px-8 py-4 text-lg font-semibold"
+                onClick={() => window.location.href = '/education'}
                 data-testid="button-try-demo"
               >
                 <PlayCircle className="w-5 h-5 mr-2" />
