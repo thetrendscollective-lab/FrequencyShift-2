@@ -64,9 +64,9 @@ export default function Retuner() {
 
   // Stop polling when processing is complete
   useEffect(() => {
-    if (processingStatus?.status === "completed" || processingStatus?.status === "failed") {
+    if ((processingStatus as any)?.status === "completed" || (processingStatus as any)?.status === "failed") {
       setProcessingAudioId(null);
-      if (processingStatus?.status === "completed") {
+      if ((processingStatus as any)?.status === "completed") {
         toast({
           title: "Processing Complete",
           description: "Your audio has been successfully retuned!",
@@ -145,13 +145,13 @@ export default function Retuner() {
   };
 
   const handleUploadComplete = (result: UploadResult<Record<string, unknown>, Record<string, unknown>>) => {
-    if (result.successful.length > 0) {
+    if (result.successful && result.successful.length > 0) {
       const file = result.successful[0];
       uploadMutation.mutate({
-        filename: file.name,
-        objectPath: file.uploadURL,
+        filename: file.name || 'untitled',
+        objectPath: file.uploadURL || '',
       });
-      setUploadedFile(file.name);
+      setUploadedFile(file.name || 'untitled');
     }
   };
 
@@ -192,8 +192,9 @@ export default function Retuner() {
   };
 
   const availableTargetFrequencies = getAvailableTargetFrequencies();
-  const usagePercentage = usage ? Math.min((usage.retunesUsed / Math.max(usage.retunesLimit, 1)) * 100, 100) : 0;
-  const canUpload = usage ? usage.retunesUsed < usage.retunesLimit : false;
+  const usageData = usage as any;
+  const usagePercentage = usageData ? Math.min((usageData.retunesUsed / Math.max(usageData.retunesLimit, 1)) * 100, 100) : 0;
+  const canUpload = usageData ? usageData.retunesUsed < usageData.retunesLimit : false;
 
   if (isLoading) {
     return (
@@ -215,7 +216,7 @@ export default function Retuner() {
           </div>
 
           {/* Usage Display */}
-          {usage && (
+          {usageData && (
             <Card className="mb-8">
               <CardContent className="p-6">
                 <div className="flex items-center justify-between mb-4">
@@ -225,7 +226,7 @@ export default function Retuner() {
                       {tierInfo.name} Plan
                     </Badge>
                     <span className="text-sm text-muted-foreground">
-                      {usage.retunesUsed} / {usage.retunesLimit === Infinity ? '∞' : usage.retunesLimit} retunes used this month
+                      {usageData.retunesUsed} / {usageData.retunesLimit === Infinity ? '∞' : usageData.retunesLimit} retunes used this month
                     </span>
                   </div>
                   <Link href="/pricing">
@@ -235,7 +236,7 @@ export default function Retuner() {
                     </Button>
                   </Link>
                 </div>
-                {usage.retunesLimit !== Infinity && (
+                {usageData.retunesLimit !== Infinity && (
                   <Progress value={usagePercentage} className="h-3" />
                 )}
               </CardContent>
@@ -264,7 +265,7 @@ export default function Retuner() {
                 <AlertCircle className="w-12 h-12 text-red-400 mx-auto mb-4" />
                 <h3 className="text-xl font-semibold mb-4">Monthly Limit Reached</h3>
                 <p className="text-muted-foreground mb-6">
-                  You've used all {usage?.retunesLimit} retunes for this month. Upgrade to a higher tier for more conversions.
+                  You've used all {usageData?.retunesLimit} retunes for this month. Upgrade to a higher tier for more conversions.
                 </p>
                 <Link href="/pricing">
                   <Button className="bg-primary hover:bg-primary/90" data-testid="button-upgrade-limit">
