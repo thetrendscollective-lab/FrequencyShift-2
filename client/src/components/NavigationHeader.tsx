@@ -34,14 +34,14 @@ export function NavigationHeader() {
           <div className="hidden md:flex items-center space-x-6">
             {navigation.map((item) => (
               <Link key={item.id} href={item.href}>
-                <a
-                  className={`hover:text-primary transition-colors ${
+                <span
+                  className={`hover:text-primary transition-colors cursor-pointer ${
                     location === item.href ? 'text-primary' : ''
                   }`}
                   data-testid={`link-${item.id}`}
                 >
                   {item.name}
-                </a>
+                </span>
               </Link>
             ))}
           </div>
@@ -85,15 +85,15 @@ export function NavigationHeader() {
                 <div className="flex flex-col space-y-4 mt-8">
                   {navigation.map((item) => (
                     <Link key={item.id} href={item.href}>
-                      <a
-                        className={`block py-2 hover:text-primary transition-colors ${
+                      <span
+                        className={`block py-2 hover:text-primary transition-colors cursor-pointer ${
                           location === item.href ? 'text-primary' : ''
                         }`}
                         onClick={() => setMobileMenuOpen(false)}
                         data-testid={`link-mobile-${item.id}`}
                       >
                         {item.name}
-                      </a>
+                      </span>
                     </Link>
                   ))}
                   <div className="border-t border-border pt-4">
