@@ -9,7 +9,7 @@ import connectPg from "connect-pg-simple";
 import { storage } from "./storage";
 
 // Ensure both domains are configured for authentication
-const configuredDomains = "bc902241-888f-4a71-ac1c-91c72c03e655-00-bdwqam4uw5mj.janeway.replit.dev,frequencyshiftcollective.com";
+const configuredDomains = "bc902241-888f-4a71-ac1c-91c72c03e655-00-bdwqam4uw5mj.janeway.replit.dev,app.frequencyshiftcollective.com";
 process.env.REPLIT_DOMAINS = configuredDomains;
 
 console.log("Configured authentication domains:", process.env.REPLIT_DOMAINS);
