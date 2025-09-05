@@ -133,7 +133,7 @@ export default function Landing() {
 
                   <Button 
                     className="bg-primary hover:bg-primary/90 text-primary-foreground px-8 py-4 text-lg font-semibold"
-                    onClick={() => window.location.href = '/api/login'}
+                    onClick={() => window.location.href = '/tuner'}
                     data-testid="button-start-tuning"
                   >
                     <Mic className="w-5 h-5 mr-2" />

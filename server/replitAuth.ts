@@ -105,19 +105,8 @@ export async function setupAuth(app: Express) {
 
   app.get("/api/login", (req, res, next) => {
     console.log("Login attempt from hostname:", req.hostname);
-    console.log("Available strategies:", passport._strategies && Object.keys(passport._strategies));
-    
     const strategyName = `replitauth:${req.hostname}`;
     console.log("Trying to use strategy:", strategyName);
-    
-    // Check if strategy exists
-    if (!passport._strategy(strategyName)) {
-      console.error("Strategy not found:", strategyName);
-      return res.status(500).json({ 
-        message: `Authentication strategy not configured for domain: ${req.hostname}`,
-        availableStrategies: Object.keys(passport._strategies || {})
-      });
-    }
     
     passport.authenticate(strategyName, {
       prompt: "login consent",
