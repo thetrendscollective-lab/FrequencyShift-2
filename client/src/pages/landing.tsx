@@ -159,12 +159,16 @@ export default function Landing() {
               <CardContent className="p-8">
                 {/* Upload Area */}
                 <div className="mb-8">
-                  <div className="border-2 border-dashed border-border rounded-xl p-12 text-center hover:border-primary/50 transition-colors cursor-pointer group">
+                  <div 
+                    className="border-2 border-dashed border-border rounded-xl p-12 text-center hover:border-primary/50 transition-colors cursor-pointer group"
+                    onClick={() => window.location.href = '/retuner'}
+                    data-testid="button-upload-song"
+                  >
                     <div className="w-16 h-16 bg-primary/20 rounded-full flex items-center justify-center mx-auto mb-4 group-hover:bg-primary/30 transition-colors">
                       <Upload className="w-8 h-8 text-primary" />
                     </div>
                     <h3 className="text-xl font-semibold mb-2">Upload Your Song</h3>
-                    <p className="text-muted-foreground mb-4">Drag & drop your MP3 or WAV file here, or click to browse</p>
+                    <p className="text-muted-foreground mb-4">Click here to upload your MP3 or WAV file</p>
                     <p className="text-sm text-muted-foreground">Supported formats: MP3, WAV, M4A, AAC (max 50MB)</p>
                   </div>
                 </div>
