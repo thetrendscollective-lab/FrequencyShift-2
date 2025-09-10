@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { frequencies, getSolfeggioFrequencies, getNaturalFrequencies } from "@/lib/frequencyData";
+import { useLocation } from "wouter";
 import { 
   BookOpen, 
   Play, 
@@ -21,6 +22,7 @@ import {
 } from "lucide-react";
 
 export default function Education() {
+  const [, setLocation] = useLocation();
   const solfeggioFreqs = getSolfeggioFrequencies();
   const naturalFreqs = getNaturalFrequencies();
   const harmfulFreq = frequencies.find(f => f.frequency === 440)!;
@@ -473,12 +475,14 @@ export default function Education() {
               <div className="flex gap-4 justify-center">
                 <Button 
                   className="bg-primary hover:bg-primary/90"
+                  onClick={() => setLocation('/tuner')}
                   data-testid="button-try-tuner"
                 >
                   Try the Tuner
                 </Button>
                 <Button 
                   variant="outline"
+                  onClick={() => setLocation('/retuner')}
                   data-testid="button-try-retuner"
                 >
                   Retune a Song
