@@ -35,7 +35,16 @@ args = "npm run dev"
 waitForPort = 5000
 
 [agent]
+integrations = ["javascript_log_in_with_replit:1.0.0"]
 
 [[ports]]
 localPort = 5000
 externalPort = 80
+
+[[ports]]
+localPort = 40647
+externalPort = 3001
+
+[[ports]]
+localPort = 45345
+externalPort = 3000
