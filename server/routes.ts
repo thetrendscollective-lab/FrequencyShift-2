@@ -138,6 +138,24 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Add compatibility route for frontend that expects /api/auth/user
+  app.get('/api/auth/user', isAuthenticated, async (req, res) => {
+    try {
+      const user = req.user as User;
+      res.json({
+        id: user.id,
+        email: user.email,
+        firstName: user.firstName,
+        lastName: user.lastName,
+        role: user.role,
+        subscriptionTier: user.subscriptionTier
+      });
+    } catch (error) {
+      console.error("Error fetching user:", error);
+      res.status(500).json({ error: "Failed to fetch user" });
+    }
+  });
+
   // Object storage routes for audio files
   app.get("/objects/:objectPath(*)", isAuthenticated, async (req, res) => {
     const userId = (req.user as User).id;
@@ -350,7 +368,87 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Stripe webhook for subscription updates
+  // Create checkout session for subscription
+  app.post('/api/create-checkout-session', isAuthenticated, async (req, res) => {
+    try {
+      const userId = (req.user as User).id;
+      const { priceId, successUrl, cancelUrl } = req.body;
+
+      if (!priceId) {
+        return res.status(400).json({ error: "Price ID is required" });
+      }
+
+      const user = await storage.getUser(userId);
+      if (!user?.email) {
+        return res.status(400).json({ error: "User email is required" });
+      }
+
+      // Create or get Stripe customer
+      let customerId = user.stripeCustomerId;
+      if (!customerId) {
+        const customer = await stripe.customers.create({
+          email: user.email,
+          metadata: { userId },
+        });
+        customerId = customer.id;
+        await storage.updateUserStripeInfo(userId, customerId, "");
+      }
+
+      // Create checkout session
+      const session = await stripe.checkout.sessions.create({
+        customer: customerId,
+        payment_method_types: ['card'],
+        line_items: [
+          {
+            price: priceId,
+            quantity: 1,
+          },
+        ],
+        mode: 'subscription',
+        success_url: successUrl || `${req.headers.origin}?payment=success`,
+        cancel_url: cancelUrl || `${req.headers.origin}?payment=cancelled`,
+        metadata: {
+          userId: userId,
+        },
+      });
+
+      res.json({
+        sessionId: session.id,
+        sessionUrl: session.url,
+      });
+    } catch (error) {
+      console.error("Error creating checkout session:", error);
+      res.status(500).json({ error: "Failed to create checkout session" });
+    }
+  });
+
+  // Create customer portal session
+  app.post('/api/create-portal-session', isAuthenticated, async (req, res) => {
+    try {
+      const userId = (req.user as User).id;
+      const { returnUrl } = req.body;
+
+      const user = await storage.getUser(userId);
+      if (!user?.stripeCustomerId) {
+        return res.status(400).json({ error: "No Stripe customer found. Please create a subscription first." });
+      }
+
+      // Create portal session
+      const session = await stripe.billingPortal.sessions.create({
+        customer: user.stripeCustomerId,
+        return_url: returnUrl || `${req.headers.origin}`,
+      });
+
+      res.json({
+        portalUrl: session.url,
+      });
+    } catch (error) {
+      console.error("Error creating portal session:", error);
+      res.status(500).json({ error: "Failed to create portal session" });
+    }
+  });
+
+  // Enhanced Stripe webhook for subscription updates
   app.post('/api/webhooks/stripe', async (req, res) => {
     try {
       const sig = req.headers['stripe-signature'] as string;
@@ -360,31 +458,159 @@ export async function registerRoutes(app: Express): Promise<Server> {
         process.env.STRIPE_WEBHOOK_SECRET!
       );
 
-      if (event.type === 'invoice.payment_succeeded') {
-        const invoice = event.data.object as Stripe.Invoice;
-        const subscription = await stripe.subscriptions.retrieve((invoice as any).subscription as string);
-        
-        // Update user subscription tier based on price
-        const priceId = subscription.items.data[0].price.id;
-        let tier = 'basic';
-        
-        // Map price IDs to tiers (these would need to be set up in Stripe)
-        if (priceId.includes('pro')) tier = 'pro';
-        if (priceId.includes('studio')) tier = 'studio';
+      console.log(`Received Stripe webhook: ${event.type}`);
 
-        const customerId = subscription.customer as string;
-        const customer = await stripe.customers.retrieve(customerId);
-        const userId = (customer as any).metadata?.userId;
-
-        if (userId) {
-          await storage.updateSubscriptionTier(userId, tier);
+      // Helper function to get user ID from customer
+      const getUserIdFromCustomer = async (customerId: string): Promise<string | null> => {
+        try {
+          const customer = await stripe.customers.retrieve(customerId);
+          return (customer as any).metadata?.userId || null;
+        } catch (error) {
+          console.error("Error retrieving customer:", error);
+          return null;
         }
+      };
+
+      // Helper function to determine subscription tier from price ID
+      const getTierFromPriceId = (priceId: string): string => {
+        if (priceId.includes('studio')) return 'studio';
+        if (priceId.includes('pro')) return 'pro';
+        if (priceId.includes('basic')) return 'basic';
+        return 'basic'; // default fallback
+      };
+
+      switch (event.type) {
+        case 'checkout.session.completed': {
+          const session = event.data.object as Stripe.Checkout.Session;
+          console.log(`Checkout session completed: ${session.id}`);
+          
+          if (session.mode === 'subscription' && session.subscription) {
+            const subscription = await stripe.subscriptions.retrieve(session.subscription as string);
+            const customerId = session.customer as string;
+            const userId = await getUserIdFromCustomer(customerId);
+            
+            if (userId && subscription.items.data.length > 0) {
+              const priceId = subscription.items.data[0].price.id;
+              const tier = getTierFromPriceId(priceId);
+              
+              await storage.updateUserStripeInfo(userId, customerId, subscription.id);
+              await storage.updateSubscriptionTier(userId, tier);
+              console.log(`Updated user ${userId} to ${tier} tier`);
+            }
+          }
+          break;
+        }
+
+        case 'customer.subscription.created': {
+          const subscription = event.data.object as Stripe.Subscription;
+          console.log(`Subscription created: ${subscription.id}`);
+          
+          const customerId = subscription.customer as string;
+          const userId = await getUserIdFromCustomer(customerId);
+          
+          if (userId && subscription.items.data.length > 0) {
+            const priceId = subscription.items.data[0].price.id;
+            const tier = getTierFromPriceId(priceId);
+            
+            await storage.updateUserStripeInfo(userId, customerId, subscription.id);
+            await storage.updateSubscriptionTier(userId, tier);
+            console.log(`Created subscription for user ${userId} with ${tier} tier`);
+          }
+          break;
+        }
+
+        case 'customer.subscription.updated': {
+          const subscription = event.data.object as Stripe.Subscription;
+          console.log(`Subscription updated: ${subscription.id}`);
+          
+          const customerId = subscription.customer as string;
+          const userId = await getUserIdFromCustomer(customerId);
+          
+          if (userId && subscription.items.data.length > 0) {
+            const priceId = subscription.items.data[0].price.id;
+            const tier = getTierFromPriceId(priceId);
+            
+            await storage.updateSubscriptionTier(userId, tier);
+            console.log(`Updated user ${userId} subscription to ${tier} tier`);
+          }
+          break;
+        }
+
+        case 'customer.subscription.deleted': {
+          const subscription = event.data.object as Stripe.Subscription;
+          console.log(`Subscription cancelled: ${subscription.id}`);
+          
+          const customerId = subscription.customer as string;
+          const userId = await getUserIdFromCustomer(customerId);
+          
+          if (userId) {
+            await storage.updateSubscriptionTier(userId, 'free');
+            console.log(`Downgraded user ${userId} to free tier after cancellation`);
+          }
+          break;
+        }
+
+        case 'invoice.payment_succeeded': {
+          const invoice = event.data.object as Stripe.Invoice;
+          console.log(`Payment succeeded for invoice: ${invoice.id}`);
+          
+          const subscriptionId = (invoice as any).subscription;
+          if (subscriptionId && typeof subscriptionId === 'string') {
+            const subscription = await stripe.subscriptions.retrieve(subscriptionId);
+            const customerId = subscription.customer as string;
+            const userId = await getUserIdFromCustomer(customerId);
+            
+            if (userId && subscription.items.data.length > 0) {
+              const priceId = subscription.items.data[0].price.id;
+              const tier = getTierFromPriceId(priceId);
+              
+              await storage.updateSubscriptionTier(userId, tier);
+              console.log(`Confirmed ${tier} tier for user ${userId} after successful payment`);
+            }
+          }
+          break;
+        }
+
+        case 'invoice.payment_failed': {
+          const invoice = event.data.object as Stripe.Invoice;
+          console.log(`Payment failed for invoice: ${invoice.id}`);
+          
+          // Could implement logic here to notify user of failed payment
+          // For now, just log the event
+          const subscriptionId = (invoice as any).subscription;
+          if (subscriptionId && typeof subscriptionId === 'string') {
+            const subscription = await stripe.subscriptions.retrieve(subscriptionId);
+            const customerId = subscription.customer as string;
+            const userId = await getUserIdFromCustomer(customerId);
+            
+            if (userId) {
+              console.log(`Payment failed for user ${userId} - subscription may be at risk`);
+              // In production, you might want to send an email notification
+            }
+          }
+          break;
+        }
+
+        default:
+          console.log(`Unhandled event type: ${event.type}`);
       }
 
       res.json({ received: true });
     } catch (error) {
       console.error("Webhook error:", error);
-      res.status(400).json({ error: "Webhook processing failed" });
+      
+      // More detailed error handling
+      if (error instanceof Error) {
+        if (error.message.includes('No signatures found matching the expected signature')) {
+          console.error("Invalid Stripe webhook signature");
+          return res.status(401).json({ error: "Invalid signature" });
+        } else if (error.message.includes('webhook')) {
+          console.error("Webhook verification failed");
+          return res.status(400).json({ error: "Webhook verification failed" });
+        }
+      }
+      
+      res.status(500).json({ error: "Webhook processing failed" });
     }
   });
 
