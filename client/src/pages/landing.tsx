@@ -1,4 +1,6 @@
+import { useState } from "react";
 import { NavigationHeader } from "@/components/NavigationHeader";
+import { AuthModals } from "@/components/AuthModals";
 import { QuickFrequencySelector } from "@/components/QuickFrequencySelector";
 import { FrequencyCard } from "@/components/FrequencyCard";
 import { Button } from "@/components/ui/button";
@@ -23,6 +25,23 @@ import {
 
 export default function Landing() {
   const solfeggioFreqs = getSolfeggioFrequencies();
+  const [showLoginModal, setShowLoginModal] = useState(false);
+  const [showSignupModal, setShowSignupModal] = useState(false);
+
+  const openSignupModal = () => {
+    setShowLoginModal(false);
+    setShowSignupModal(true);
+  };
+
+  const openLoginModal = () => {
+    setShowSignupModal(false);
+    setShowLoginModal(true);
+  };
+
+  const closeModals = () => {
+    setShowLoginModal(false);
+    setShowSignupModal(false);
+  };
 
   return (
     <div className="min-h-screen bg-background text-foreground">
@@ -46,7 +65,7 @@ export default function Landing() {
               <Button 
                 size="lg"
                 className="bg-primary hover:bg-primary/90 text-primary-foreground px-8 py-4 text-lg font-semibold transition-all transform hover:scale-105"
-                onClick={() => window.location.href = '/api/login'}
+                onClick={openSignupModal}
                 data-testid="button-start-trial"
               >
                 Start Free Trial
@@ -533,6 +552,16 @@ export default function Landing() {
           </div>
         </div>
       </footer>
+
+      {/* Authentication Modals */}
+      <AuthModals 
+        showLoginModal={showLoginModal}
+        showSignupModal={showSignupModal}
+        onCloseLoginModal={() => setShowLoginModal(false)}
+        onCloseSignupModal={() => setShowSignupModal(false)}
+        onSwitchToSignup={openSignupModal}
+        onSwitchToLogin={openLoginModal}
+      />
     </div>
   );
 }

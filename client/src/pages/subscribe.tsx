@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { useLocation } from "wouter";
 import { NavigationHeader } from "@/components/NavigationHeader";
+import { AuthModals } from "@/components/AuthModals";
 import { useAuth } from "@/hooks/useAuth";
 import { useStripe, Elements, PaymentElement, useElements } from '@stripe/react-stripe-js';
 import { loadStripe } from '@stripe/stripe-js';
@@ -87,6 +88,23 @@ export default function Subscribe() {
   const [location] = useLocation();
   const [clientSecret, setClientSecret] = useState("");
   const [selectedPlan, setSelectedPlan] = useState("basic");
+  const [showLoginModal, setShowLoginModal] = useState(false);
+  const [showSignupModal, setShowSignupModal] = useState(false);
+
+  const openSignupModal = () => {
+    setShowLoginModal(false);
+    setShowSignupModal(true);
+  };
+
+  const openLoginModal = () => {
+    setShowSignupModal(false);
+    setShowLoginModal(true);
+  };
+
+  const closeModals = () => {
+    setShowLoginModal(false);
+    setShowSignupModal(false);
+  };
 
   // Redirect if not authenticated
   useEffect(() => {
@@ -97,7 +115,7 @@ export default function Subscribe() {
         variant: "destructive",
       });
       setTimeout(() => {
-        window.location.href = "/api/login";
+        openLoginModal();
       }, 500);
       return;
     }
@@ -145,7 +163,7 @@ export default function Subscribe() {
         const data = await response.json();
         setClientSecret(data.clientSecret);
       } catch (error) {
-        if (isUnauthorizedError(error)) {
+        if (isUnauthorizedError(error as Error)) {
           toast({
             title: "Unauthorized", 
             description: "You are logged out. Logging in again...",
@@ -320,6 +338,16 @@ export default function Subscribe() {
           </div>
         </div>
       </div>
+
+      {/* Authentication Modals */}
+      <AuthModals 
+        showLoginModal={showLoginModal}
+        showSignupModal={showSignupModal}
+        onCloseLoginModal={() => setShowLoginModal(false)}
+        onCloseSignupModal={() => setShowSignupModal(false)}
+        onSwitchToSignup={openSignupModal}
+        onSwitchToLogin={openLoginModal}
+      />
     </div>
   );
 }

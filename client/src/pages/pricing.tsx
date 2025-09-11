@@ -1,4 +1,6 @@
+import { useState } from "react";
 import { NavigationHeader } from "@/components/NavigationHeader";
+import { AuthModals } from "@/components/AuthModals";
 import { useAuth } from "@/hooks/useAuth";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -18,6 +20,23 @@ import {
 
 export default function Pricing() {
   const { isAuthenticated, user } = useAuth();
+  const [showLoginModal, setShowLoginModal] = useState(false);
+  const [showSignupModal, setShowSignupModal] = useState(false);
+
+  const openSignupModal = () => {
+    setShowLoginModal(false);
+    setShowSignupModal(true);
+  };
+
+  const openLoginModal = () => {
+    setShowSignupModal(false);
+    setShowLoginModal(true);
+  };
+
+  const closeModals = () => {
+    setShowLoginModal(false);
+    setShowSignupModal(false);
+  };
 
   const plans = [
     {
@@ -196,7 +215,7 @@ export default function Pricing() {
                   ) : (
                     <Button 
                       className={`w-full ${colors.bg} ${colors.bgHover} text-white font-semibold`}
-                      onClick={() => window.location.href = '/api/login'}
+                      onClick={openSignupModal}
                       data-testid={`button-signin-${plan.id}`}
                     >
                       Start Free Trial
@@ -311,7 +330,7 @@ export default function Pricing() {
           {!isAuthenticated && (
             <Button 
               className="bg-primary hover:bg-primary/90 px-8 py-4 text-lg font-semibold"
-              onClick={() => window.location.href = '/api/login'}
+              onClick={openSignupModal}
               data-testid="button-get-started"
             >
               Get Started for Free
@@ -319,6 +338,16 @@ export default function Pricing() {
           )}
         </div>
       </div>
+
+      {/* Authentication Modals */}
+      <AuthModals 
+        showLoginModal={showLoginModal}
+        showSignupModal={showSignupModal}
+        onCloseLoginModal={() => setShowLoginModal(false)}
+        onCloseSignupModal={() => setShowSignupModal(false)}
+        onSwitchToSignup={openSignupModal}
+        onSwitchToLogin={openLoginModal}
+      />
     </div>
   );
 }
