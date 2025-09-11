@@ -151,14 +151,12 @@ export default function Subscribe() {
     // Create subscription when component mounts
     const createSubscription = async () => {
       try {
-        const priceIdMap = {
-          basic: import.meta.env.VITE_STRIPE_BASIC_PRICE_ID || 'price_basic',
-          pro: import.meta.env.VITE_STRIPE_PRO_PRICE_ID || 'price_pro', 
-          studio: import.meta.env.VITE_STRIPE_STUDIO_PRICE_ID || 'price_studio',
-        };
+        // Get the actual Stripe price IDs from the backend configuration
+        const priceIdResponse = await apiRequest("GET", "/api/stripe/price-ids");
+        const priceIdMap = await priceIdResponse.json();
 
         const response = await apiRequest("POST", "/api/create-subscription", { 
-          priceId: priceIdMap[selectedPlan as keyof typeof priceIdMap]
+          priceId: priceIdMap[selectedPlan]
         });
         const data = await response.json();
         setClientSecret(data.clientSecret);
@@ -170,7 +168,7 @@ export default function Subscribe() {
             variant: "destructive",
           });
           setTimeout(() => {
-            window.location.href = "/api/login";
+            openLoginModal();
           }, 500);
           return;
         }

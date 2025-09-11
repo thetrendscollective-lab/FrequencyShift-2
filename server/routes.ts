@@ -39,10 +39,6 @@ const STRIPE_PRICE_ID_TO_TIER: Record<string, string> = {
   ...(process.env.STRIPE_BASIC_PRICE_ID ? { [process.env.STRIPE_BASIC_PRICE_ID]: 'basic' } : {}),
   ...(process.env.STRIPE_PRO_PRICE_ID ? { [process.env.STRIPE_PRO_PRICE_ID]: 'pro' } : {}),
   ...(process.env.STRIPE_STUDIO_PRICE_ID ? { [process.env.STRIPE_STUDIO_PRICE_ID]: 'studio' } : {}),
-  // Temporary fallback price IDs (replace with real Stripe price IDs)
-  'price_basic': 'basic',
-  'price_pro': 'pro', 
-  'price_studio': 'studio',
 };
 
 // SECURITY: Get list of allowed price IDs for validation
@@ -379,6 +375,27 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error) {
       console.error("Error fetching usage:", error);
       res.status(500).json({ error: "Failed to fetch usage" });
+    }
+  });
+
+  // Get price IDs for frontend (secure endpoint)
+  app.get('/api/stripe/price-ids', isAuthenticated, async (req, res) => {
+    try {
+      const priceIds = {
+        basic: process.env.STRIPE_BASIC_PRICE_ID,
+        pro: process.env.STRIPE_PRO_PRICE_ID,
+        studio: process.env.STRIPE_STUDIO_PRICE_ID,
+      };
+      
+      // Validate that all price IDs are available
+      if (!priceIds.basic || !priceIds.pro || !priceIds.studio) {
+        return res.status(500).json({ error: "Stripe price IDs not configured" });
+      }
+      
+      res.json(priceIds);
+    } catch (error) {
+      console.error("Error fetching price IDs:", error);
+      res.status(500).json({ error: "Failed to fetch price IDs" });
     }
   });
 
