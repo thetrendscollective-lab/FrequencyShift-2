@@ -11,6 +11,7 @@ import {
 } from "@shared/schema";
 import { db } from "./db";
 import { eq, and } from "drizzle-orm";
+import bcrypt from "bcrypt";
 
 export interface IStorage {
   // User operations for Replit Auth
@@ -18,6 +19,13 @@ export interface IStorage {
   upsertUser(user: UpsertUser): Promise<User>;
   updateUserStripeInfo(userId: string, stripeCustomerId: string, stripeSubscriptionId: string): Promise<User>;
   updateSubscriptionTier(userId: string, tier: string): Promise<User>;
+
+  // First-party authentication operations
+  createUserWithPassword(email: string, passwordHash: string, firstName?: string, lastName?: string): Promise<User>;
+  getUserByEmail(email: string): Promise<User | undefined>;
+  updatePassword(userId: string, passwordHash: string): Promise<User>;
+  verifyEmail(userId: string): Promise<User>;
+  setUserRole(userId: string, role: string): Promise<User>;
 
   // Audio file operations
   createAudioFile(audioFile: InsertAudioFile): Promise<AudioFile>;
@@ -143,6 +151,71 @@ export class DatabaseStorage implements IStorage {
       .returning();
 
     return updated;
+  }
+
+  // First-party authentication methods
+  async createUserWithPassword(email: string, passwordHash: string, firstName?: string, lastName?: string): Promise<User> {
+    const [user] = await db
+      .insert(users)
+      .values({
+        email,
+        passwordHash,
+        firstName: firstName || null,
+        lastName: lastName || null,
+        role: "user",
+        subscriptionTier: "free",
+      })
+      .returning();
+    
+    // Remove passwordHash from returned user for security
+    const { passwordHash: _, ...userWithoutPassword } = user;
+    return { ...userWithoutPassword, passwordHash: null };
+  }
+
+  async getUserByEmail(email: string): Promise<User | undefined> {
+    const [user] = await db.select().from(users).where(eq(users.email, email));
+    return user || undefined;
+  }
+
+  async updatePassword(userId: string, passwordHash: string): Promise<User> {
+    const [user] = await db
+      .update(users)
+      .set({
+        passwordHash,
+        updatedAt: new Date(),
+      })
+      .where(eq(users.id, userId))
+      .returning();
+    
+    // Remove passwordHash from returned user for security
+    const { passwordHash: _, ...userWithoutPassword } = user;
+    return { ...userWithoutPassword, passwordHash: null };
+  }
+
+  async verifyEmail(userId: string): Promise<User> {
+    const [user] = await db
+      .update(users)
+      .set({
+        emailVerifiedAt: new Date(),
+        updatedAt: new Date(),
+      })
+      .where(eq(users.id, userId))
+      .returning();
+    
+    return user;
+  }
+
+  async setUserRole(userId: string, role: string): Promise<User> {
+    const [user] = await db
+      .update(users)
+      .set({
+        role,
+        updatedAt: new Date(),
+      })
+      .where(eq(users.id, userId))
+      .returning();
+    
+    return user;
   }
 }
 
