@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { NavigationHeader } from "@/components/NavigationHeader";
+import { AuthModals } from "@/components/AuthModals";
 import { ObjectUploader } from "@/components/ObjectUploader";
 import { AudioPlayer } from "@/components/AudioPlayer";
 import { useAuth } from "@/hooks/useAuth";
@@ -23,7 +24,9 @@ import {
   Crown, 
   AlertCircle,
   CheckCircle,
-  Settings
+  Settings,
+  UserPlus,
+  Lock
 } from "lucide-react";
 import type { UploadResult } from "@uppy/core";
 import { useEffect } from "react";
@@ -35,24 +38,22 @@ export default function Retuner() {
   const [selectedFrequency, setSelectedFrequency] = useState(432);
   const [uploadedFile, setUploadedFile] = useState<string | null>(null);
   const [processingAudioId, setProcessingAudioId] = useState<string | null>(null);
+  const [showLoginModal, setShowLoginModal] = useState(false);
+  const [showSignupModal, setShowSignupModal] = useState(false);
 
-  // Redirect if not authenticated
+  // Welcome message for anonymous users
   useEffect(() => {
     if (!isLoading && !isAuthenticated) {
       toast({
-        title: "Unauthorized",
-        description: "You are logged out. Logging in again...",
-        variant: "destructive",
+        title: "Welcome to Song Retuner!",
+        description: "Sign up to transform your music library with healing frequencies.",
       });
-      setTimeout(() => {
-        window.location.href = "/api/login";
-      }, 500);
-      return;
     }
   }, [isAuthenticated, isLoading, toast]);
 
   const { data: usage } = useQuery({
     queryKey: ["/api/usage"],
+    enabled: isAuthenticated,
   });
 
   // Poll for processing status if we have a processing audio ID
@@ -103,13 +104,11 @@ export default function Retuner() {
     onError: (error) => {
       if (isUnauthorizedError(error)) {
         toast({
-          title: "Unauthorized",
-          description: "You are logged out. Logging in again...",
+          title: "Please Sign In",
+          description: "You need to sign in to upload and process audio files.",
           variant: "destructive",
         });
-        setTimeout(() => {
-          window.location.href = "/api/login";
-        }, 500);
+        setShowLoginModal(true);
         return;
       }
       
@@ -243,20 +242,71 @@ export default function Retuner() {
             </Card>
           )}
 
-          {/* Check if user has access */}
-          {(!user?.subscriptionTier || user.subscriptionTier === 'free') ? (
-            <Card className="border-amber-500/50">
-              <CardContent className="p-6 text-center">
-                <AlertCircle className="w-12 h-12 text-amber-400 mx-auto mb-4" />
-                <h3 className="text-xl font-semibold mb-4">Upgrade to Access Song Retuning</h3>
-                <p className="text-muted-foreground mb-6">
-                  Transform your music library with healing frequencies. Start with our Basic plan to retune up to 5 songs per month.
-                </p>
-                <Link href="/pricing">
-                  <Button className="bg-primary hover:bg-primary/90" data-testid="button-upgrade-retuner">
-                    View Plans & Start Free Trial
-                  </Button>
-                </Link>
+          {/* Freemium Notice for Anonymous/Free Users */}
+          {(!isAuthenticated || !user?.subscriptionTier || user.subscriptionTier === 'free') ? (
+            <Card className="border-purple-500/50 bg-purple-500/5">
+              <CardContent className="p-6">
+                <div className="flex items-start gap-4">
+                  <div className="w-12 h-12 bg-purple-500/20 rounded-full flex items-center justify-center flex-shrink-0">
+                    <Lock className="w-6 h-6 text-purple-400" />
+                  </div>
+                  <div className="flex-1">
+                    <h3 className="text-xl font-semibold mb-3">
+                      {!isAuthenticated ? "Song Retuning Requires an Account" : "Upgrade to Access Song Retuning"}
+                    </h3>
+                    <p className="text-muted-foreground mb-4">
+                      {!isAuthenticated 
+                        ? "Transform your music library with healing frequencies! Sign up to retune up to 5 songs per month with our Basic plan, or try our free tuner to experience the difference."
+                        : "You're on the free tier. Transform your music library with healing frequencies. Start with our Basic plan to retune up to 5 songs per month."
+                      }
+                    </p>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3 mb-6">
+                      <div className="bg-background rounded-lg p-4">
+                        <h4 className="font-semibold mb-2 text-green-400">✓ Free Tier Includes</h4>
+                        <ul className="text-sm text-muted-foreground space-y-1">
+                          <li>• Instrument tuner (432Hz, 444Hz)</li>
+                          <li>• Educational content</li>
+                          <li>• Frequency benefits guide</li>
+                        </ul>
+                      </div>
+                      <div className="bg-background rounded-lg p-4">
+                        <h4 className="font-semibold mb-2 text-purple-400">⭐ Premium Features</h4>
+                        <ul className="text-sm text-muted-foreground space-y-1">
+                          <li>• Song retuning (5-50/month)</li>
+                          <li>• All Solfeggio frequencies</li>
+                          <li>• Advanced tuner features</li>
+                        </ul>
+                      </div>
+                    </div>
+                    <div className="flex flex-wrap gap-3">
+                      {!isAuthenticated ? (
+                        <>
+                          <Button 
+                            onClick={() => setShowSignupModal(true)}
+                            className="bg-primary hover:bg-primary/90"
+                            data-testid="button-signup-retuner"
+                          >
+                            <UserPlus className="w-4 h-4 mr-2" />
+                            Sign Up & Get Started
+                          </Button>
+                          <Link href="/tuner">
+                            <Button variant="outline" data-testid="button-try-free-tuner">
+                              <Music className="w-4 h-4 mr-2" />
+                              Try Free Tuner
+                            </Button>
+                          </Link>
+                        </>
+                      ) : (
+                        <Link href="/pricing">
+                          <Button className="bg-primary hover:bg-primary/90" data-testid="button-upgrade-retuner">
+                            <Crown className="w-4 h-4 mr-2" />
+                            View Plans & Upgrade
+                          </Button>
+                        </Link>
+                      )}
+                    </div>
+                  </div>
+                </div>
               </CardContent>
             </Card>
           ) : !canUpload ? (
@@ -406,6 +456,22 @@ export default function Retuner() {
           )}
         </div>
       </div>
+
+      {/* Auth Modals */}
+      <AuthModals
+        showLoginModal={showLoginModal}
+        showSignupModal={showSignupModal}
+        onCloseLoginModal={() => setShowLoginModal(false)}
+        onCloseSignupModal={() => setShowSignupModal(false)}
+        onSwitchToSignup={() => {
+          setShowLoginModal(false);
+          setShowSignupModal(true);
+        }}
+        onSwitchToLogin={() => {
+          setShowSignupModal(false);
+          setShowLoginModal(true);
+        }}
+      />
     </div>
   );
 }

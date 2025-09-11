@@ -26,21 +26,22 @@ function Router() {
 
   return (
     <Switch>
+      {/* Routes available to everyone */}
+      <Route path="/education" component={Education} />
+      <Route path="/pricing" component={Pricing} />
+      <Route path="/tuner" component={Tuner} />
+      <Route path="/retuner" component={Retuner} />
+      
+      {/* Authenticated-only routes */}
       {isAuthenticated ? (
         <>
           <Route path="/" component={Home} />
-          <Route path="/tuner" component={Tuner} />
-          <Route path="/retuner" component={Retuner} />
-          <Route path="/education" component={Education} />
-          <Route path="/pricing" component={Pricing} />
           <Route path="/subscribe" component={Subscribe} />
           <Route component={NotFound} />
         </>
       ) : (
         <>
           <Route path="/" component={Landing} />
-          <Route path="/pricing" component={Pricing} />
-          <Route path="/education" component={Education} />
           <Route component={Landing} />
         </>
       )}

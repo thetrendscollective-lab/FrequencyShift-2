@@ -123,12 +123,21 @@ export function NavigationHeader() {
                 </Button>
               </div>
             ) : (
-              <Button
-                onClick={openLoginModal}
-                data-testid="button-signin"
-              >
-                Sign In
-              </Button>
+              <div className="flex items-center space-x-3">
+                <Button
+                  variant="outline"
+                  onClick={openLoginModal}
+                  data-testid="button-signin"
+                >
+                  Sign In
+                </Button>
+                <Button
+                  onClick={openSignupModal}
+                  data-testid="button-signup"
+                >
+                  Get Started
+                </Button>
+              </div>
             )}
           </div>
 
@@ -173,13 +182,23 @@ export function NavigationHeader() {
                         </Button>
                       </div>
                     ) : (
-                      <Button
-                        className="w-full"
-                        onClick={openLoginModal}
-                        data-testid="button-mobile-signin"
-                      >
-                        Sign In
-                      </Button>
+                      <div className="space-y-3">
+                        <Button
+                          variant="outline"
+                          className="w-full"
+                          onClick={openLoginModal}
+                          data-testid="button-mobile-signin"
+                        >
+                          Sign In
+                        </Button>
+                        <Button
+                          className="w-full"
+                          onClick={openSignupModal}
+                          data-testid="button-mobile-signup"
+                        >
+                          Get Started
+                        </Button>
+                      </div>
                     )}
                   </div>
                 </div>

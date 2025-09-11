@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { NavigationHeader } from "@/components/NavigationHeader";
+import { AuthModals } from "@/components/AuthModals";
 import { useAuth } from "@/hooks/useAuth";
 import { AudioTuner } from "@/lib/audioUtils";
 import { Button } from "@/components/ui/button";
@@ -9,7 +10,7 @@ import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/hooks/use-toast";
 import { isUnauthorizedError } from "@/lib/authUtils";
 import { frequencies, getFrequencyByValue } from "@/lib/frequencyData";
-import { Mic, MicOff, Settings, Music } from "lucide-react";
+import { Mic, MicOff, Settings, Music, Crown, UserPlus } from "lucide-react";
 import { Link } from "wouter";
 
 export default function Tuner() {
@@ -23,19 +24,16 @@ export default function Tuner() {
   const [currentFreq, setCurrentFreq] = useState(0);
   const [cents, setCents] = useState(0);
   const [tuningStatus, setTuningStatus] = useState("Ready to Tune");
+  const [showLoginModal, setShowLoginModal] = useState(false);
+  const [showSignupModal, setShowSignupModal] = useState(false);
 
-  // Redirect if not authenticated
+  // Welcome message for anonymous users
   useEffect(() => {
     if (!isLoading && !isAuthenticated) {
       toast({
-        title: "Unauthorized",
-        description: "You are logged out. Logging in again...",
-        variant: "destructive",
+        title: "Try Our Free Tuner!",
+        description: "You can tune to 432Hz and 444Hz frequencies. Sign up for access to all healing frequencies.",
       });
-      setTimeout(() => {
-        window.location.href = "/api/login";
-      }, 500);
-      return;
     }
   }, [isAuthenticated, isLoading, toast]);
 
@@ -44,14 +42,16 @@ export default function Tuner() {
     
     switch (tier) {
       case 'free':
-        return []; // No access to tuner
+        // Anonymous users can access 432Hz and 444Hz
+        return frequencies.filter(f => [432, 444].includes(f.frequency));
       case 'basic':
         return frequencies.filter(f => [432, 444].includes(f.frequency));
       case 'pro':
       case 'studio':
         return frequencies.filter(f => f.frequency !== 440);
       default:
-        return [];
+        // Default to free tier for anonymous users
+        return frequencies.filter(f => [432, 444].includes(f.frequency));
     }
   };
 
@@ -145,24 +145,51 @@ export default function Tuner() {
             <p className="text-muted-foreground text-lg">Tune your instruments to natural frequencies for enhanced harmony</p>
           </div>
 
-          {/* Subscription Check */}
-          {(!user?.subscriptionTier || user.subscriptionTier === 'free') ? (
-            <Card className="mb-8 border-amber-500/50">
-              <CardContent className="p-6 text-center">
-                <h3 className="text-xl font-semibold mb-4">Upgrade to Access the Tuner</h3>
-                <p className="text-muted-foreground mb-6">
-                  The instrument tuner is available with Basic plan and above. Start your free trial to begin tuning to healing frequencies.
-                </p>
-                <Link href="/pricing">
-                  <Button className="bg-primary hover:bg-primary/90" data-testid="button-upgrade-tuner">
-                    View Plans & Start Free Trial
-                  </Button>
-                </Link>
+          {/* Freemium Notice for Anonymous/Free Users */}
+          {(!isAuthenticated || !user?.subscriptionTier || user.subscriptionTier === 'free') && (
+            <Card className="mb-8 border-blue-500/50 bg-blue-500/5">
+              <CardContent className="p-6">
+                <div className="flex items-start gap-4">
+                  <div className="w-10 h-10 bg-blue-500/20 rounded-full flex items-center justify-center flex-shrink-0">
+                    <Music className="w-5 h-5 text-blue-400" />
+                  </div>
+                  <div className="flex-1">
+                    <h3 className="text-lg font-semibold mb-2">
+                      {!isAuthenticated ? "Try Our Free Tuner!" : "Free Tier - Limited Access"}
+                    </h3>
+                    <p className="text-muted-foreground mb-4">
+                      {!isAuthenticated 
+                        ? "Experience healing frequencies with 432Hz (Natural Harmony) and 444Hz (Angelic Resonance) - no account required!"
+                        : "You have access to 432Hz and 444Hz frequencies. Upgrade for all Solfeggio frequencies and advanced features."
+                      }
+                    </p>
+                    <div className="flex flex-wrap gap-3">
+                      {!isAuthenticated && (
+                        <Button 
+                          onClick={() => setShowSignupModal(true)}
+                          className="bg-primary hover:bg-primary/90"
+                          data-testid="button-signup-free-tuner"
+                        >
+                          <UserPlus className="w-4 h-4 mr-2" />
+                          Sign Up for More
+                        </Button>
+                      )}
+                      <Link href="/pricing">
+                        <Button variant="outline" data-testid="button-view-plans-tuner">
+                          <Crown className="w-4 h-4 mr-2" />
+                          View All Plans
+                        </Button>
+                      </Link>
+                    </div>
+                  </div>
+                </div>
               </CardContent>
             </Card>
-          ) : (
-            <Card className="bg-card border border-border">
-              <CardContent className="p-8">
+          )}
+
+          {/* Main Tuner Interface */}
+          <Card className="bg-card border border-border">
+            <CardContent className="p-8">
                 {/* Subscription Tier Display */}
                 <div className="flex items-center justify-between mb-8">
                   <Badge className={`${tierInfo.bgColor} ${tierInfo.color} border-0`} data-testid="badge-tuner-tier">
@@ -266,9 +293,24 @@ export default function Tuner() {
                 </div>
               </CardContent>
             </Card>
-          )}
         </div>
       </div>
+
+      {/* Auth Modals */}
+      <AuthModals
+        showLoginModal={showLoginModal}
+        showSignupModal={showSignupModal}
+        onCloseLoginModal={() => setShowLoginModal(false)}
+        onCloseSignupModal={() => setShowSignupModal(false)}
+        onSwitchToSignup={() => {
+          setShowLoginModal(false);
+          setShowSignupModal(true);
+        }}
+        onSwitchToLogin={() => {
+          setShowSignupModal(false);
+          setShowLoginModal(true);
+        }}
+      />
     </div>
   );
 }
