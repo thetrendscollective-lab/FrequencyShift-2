@@ -6,7 +6,7 @@ import bcrypt from "bcrypt";
 import { storage } from "./storage";
 import type { User } from "@shared/schema";
 
-// Session configuration using the same setup as replitAuth but without OIDC
+// Session configuration for email/password authentication
 export function getSession() {
   const sessionTtl = 7 * 24 * 60 * 60 * 1000; // 1 week
   const pgStore = connectPg(session);

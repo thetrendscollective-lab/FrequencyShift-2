@@ -14,7 +14,7 @@ import { eq, and } from "drizzle-orm";
 import bcrypt from "bcrypt";
 
 export interface IStorage {
-  // User operations for Replit Auth
+  // User operations for authentication system
   getUser(id: string): Promise<User | undefined>;
   upsertUser(user: UpsertUser): Promise<User>;
   updateUserStripeInfo(userId: string, stripeCustomerId: string, stripeSubscriptionId: string): Promise<User>;

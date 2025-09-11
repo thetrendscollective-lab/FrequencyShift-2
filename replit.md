@@ -20,7 +20,7 @@ Preferred communication style: Simple, everyday language.
 ### Backend Architecture
 - **Runtime**: Node.js with Express.js REST API
 - **Language**: TypeScript with ES modules
-- **Authentication**: Replit Auth integration with OpenID Connect (OIDC)
+- **Authentication**: Email/password authentication with secure session management
 - **Session Management**: Express sessions with PostgreSQL storage
 - **File Processing**: Audio processing utilities for frequency shifting (mock implementation ready for real audio libraries)
 
@@ -51,7 +51,7 @@ Preferred communication style: Simple, everyday language.
 
 ### Database & Infrastructure
 - **Neon Database**: Serverless PostgreSQL with connection pooling
-- **Replit**: Development environment with integrated authentication and object storage
+- **Replit**: Development environment with integrated object storage and infrastructure
 
 ### Audio Processing
 - **Web Audio API**: Browser-native audio processing for real-time frequency detection and playback

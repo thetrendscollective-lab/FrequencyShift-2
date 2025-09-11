@@ -12,7 +12,7 @@ import {
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
-// Session storage table for Replit Auth
+// Session storage table for user authentication
 export const sessions = pgTable(
   "sessions",
   {
@@ -23,14 +23,14 @@ export const sessions = pgTable(
   (table) => [index("IDX_session_expire").on(table.expire)],
 );
 
-// User storage table for both Replit Auth and email/password auth
+// User storage table for email/password authentication
 export const users = pgTable("users", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   email: varchar("email").unique(),
   firstName: varchar("first_name"),
   lastName: varchar("last_name"),
   profileImageUrl: varchar("profile_image_url"),
-  passwordHash: varchar("password_hash"), // nullable for Replit OIDC users
+  passwordHash: varchar("password_hash"), // nullable, stores hashed password for email/password auth
   emailVerifiedAt: timestamp("email_verified_at"), // nullable, tracks email verification
   role: varchar("role").default("user"), // user role management
   stripeCustomerId: varchar("stripe_customer_id"),
