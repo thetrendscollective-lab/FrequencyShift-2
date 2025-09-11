@@ -12,12 +12,68 @@ import { ObjectPermission } from "./objectAcl";
 import { AudioProcessor } from "./audioProcessing";
 import Stripe from "stripe";
 
+// Validate required environment variables at startup
 if (!process.env.STRIPE_SECRET_KEY) {
   throw new Error('Missing required Stripe secret: STRIPE_SECRET_KEY');
 }
+if (!process.env.STRIPE_WEBHOOK_SECRET) {
+  throw new Error('Missing required Stripe secret: STRIPE_WEBHOOK_SECRET');
+}
+if (!process.env.APP_URL) {
+  // Set default APP_URL for development
+  process.env.APP_URL = 'http://localhost:5000';
+}
+
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY, {
-  apiVersion: "2025-08-27.basil",
+  apiVersion: "2024-06-20",
 });
+
+// SECURITY: Production-safe price ID to tier mapping
+// Configure these with your actual Stripe price IDs from your dashboard
+const STRIPE_PRICE_ID_TO_TIER: Record<string, string> = {
+  // Example configuration - replace with your actual Stripe price IDs:
+  // 'price_1ABC123def456ghi': 'basic',
+  // 'price_1DEF456ghi789jkl': 'pro', 
+  // 'price_1GHI789jkl012mno': 'studio',
+  // For now, using environment variables for security:
+  ...(process.env.STRIPE_BASIC_PRICE_ID ? { [process.env.STRIPE_BASIC_PRICE_ID]: 'basic' } : {}),
+  ...(process.env.STRIPE_PRO_PRICE_ID ? { [process.env.STRIPE_PRO_PRICE_ID]: 'pro' } : {}),
+  ...(process.env.STRIPE_STUDIO_PRICE_ID ? { [process.env.STRIPE_STUDIO_PRICE_ID]: 'studio' } : {}),
+};
+
+// SECURITY: Get list of allowed price IDs for validation
+const ALLOWED_PRICE_IDS = new Set(Object.keys(STRIPE_PRICE_ID_TO_TIER));
+
+// SECURITY: Helper function to validate price IDs
+const validatePriceId = (priceId: string): boolean => {
+  return ALLOWED_PRICE_IDS.has(priceId);
+};
+
+// SECURITY: Helper function to get tier from price ID (production-safe)
+const getTierFromPriceId = (priceId: string): string | null => {
+  return STRIPE_PRICE_ID_TO_TIER[priceId] || null;
+};
+
+// SECURITY: Helper function to validate return URLs using server-side APP_URL
+const validateReturnUrl = (url: string): string => {
+  if (!url) return process.env.APP_URL!;
+  
+  try {
+    const parsedUrl = new URL(url);
+    const appUrl = new URL(process.env.APP_URL!);
+    
+    // Only allow URLs from the same origin as our configured APP_URL
+    if (parsedUrl.origin === appUrl.origin) {
+      return url;
+    } else {
+      console.warn(`Rejected redirect URL from different origin: ${parsedUrl.origin} vs expected ${appUrl.origin}`);
+      return process.env.APP_URL!;
+    }
+  } catch (error) {
+    console.warn(`Invalid URL provided, using APP_URL fallback: ${error}`);
+    return process.env.APP_URL!;
+  }
+};
 
 export async function registerRoutes(app: Express): Promise<Server> {
   // Auth middleware
@@ -332,20 +388,39 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(400).json({ error: "Price ID is required" });
       }
 
+      // SECURITY: Validate price ID against allowlist
+      if (!validatePriceId(priceId)) {
+        console.warn(`Unauthorized price ID attempt: ${priceId}`);
+        return res.status(400).json({ error: "Invalid price ID" });
+      }
+
       const user = await storage.getUser(userId);
       if (!user?.email) {
         return res.status(400).json({ error: "User email is required" });
       }
 
-      // Create or get Stripe customer
+      // Create or get Stripe customer with duplicate prevention
       let customerId = user.stripeCustomerId;
       if (!customerId) {
-        const customer = await stripe.customers.create({
+        // First check if customer already exists by email
+        const existingCustomers = await stripe.customers.list({ 
           email: user.email,
-          metadata: { userId },
+          limit: 1 
         });
-        customerId = customer.id;
-        await storage.updateUserStripeInfo(userId, customerId, "");
+        
+        if (existingCustomers.data.length > 0) {
+          // Use existing customer
+          customerId = existingCustomers.data[0].id;
+          await storage.updateUserStripeInfo(userId, customerId, "");
+        } else {
+          // Create new customer
+          const customer = await stripe.customers.create({
+            email: user.email,
+            metadata: { userId },
+          });
+          customerId = customer.id;
+          await storage.updateUserStripeInfo(userId, customerId, "");
+        }
       }
 
       // Create subscription
@@ -378,21 +453,44 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(400).json({ error: "Price ID is required" });
       }
 
+      // SECURITY: Validate price ID against allowlist
+      if (!validatePriceId(priceId)) {
+        console.warn(`Unauthorized price ID attempt: ${priceId}`);
+        return res.status(400).json({ error: "Invalid price ID" });
+      }
+
       const user = await storage.getUser(userId);
       if (!user?.email) {
         return res.status(400).json({ error: "User email is required" });
       }
 
-      // Create or get Stripe customer
+      // Create or get Stripe customer with duplicate prevention
       let customerId = user.stripeCustomerId;
       if (!customerId) {
-        const customer = await stripe.customers.create({
+        // First check if customer already exists by email
+        const existingCustomers = await stripe.customers.list({ 
           email: user.email,
-          metadata: { userId },
+          limit: 1 
         });
-        customerId = customer.id;
-        await storage.updateUserStripeInfo(userId, customerId, "");
+        
+        if (existingCustomers.data.length > 0) {
+          // Use existing customer
+          customerId = existingCustomers.data[0].id;
+          await storage.updateUserStripeInfo(userId, customerId, "");
+        } else {
+          // Create new customer
+          const customer = await stripe.customers.create({
+            email: user.email,
+            metadata: { userId },
+          });
+          customerId = customer.id;
+          await storage.updateUserStripeInfo(userId, customerId, "");
+        }
       }
+
+      // SECURITY: Validate return URLs using server-side APP_URL (prevent open redirects)
+      const validSuccessUrl = validateReturnUrl(successUrl) + '?payment=success';
+      const validCancelUrl = validateReturnUrl(cancelUrl) + '?payment=cancelled';
 
       // Create checkout session
       const session = await stripe.checkout.sessions.create({
@@ -405,8 +503,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
           },
         ],
         mode: 'subscription',
-        success_url: successUrl || `${req.headers.origin}?payment=success`,
-        cancel_url: cancelUrl || `${req.headers.origin}?payment=cancelled`,
+        success_url: validSuccessUrl,
+        cancel_url: validCancelUrl,
         metadata: {
           userId: userId,
         },
@@ -433,10 +531,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(400).json({ error: "No Stripe customer found. Please create a subscription first." });
       }
 
+      // SECURITY: Validate return URL using server-side APP_URL (prevent open redirects)
+      const validReturnUrl = validateReturnUrl(returnUrl);
+
       // Create portal session
       const session = await stripe.billingPortal.sessions.create({
         customer: user.stripeCustomerId,
-        return_url: returnUrl || `${req.headers.origin}`,
+        return_url: validReturnUrl,
       });
 
       res.json({
@@ -471,12 +572,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
         }
       };
 
-      // Helper function to determine subscription tier from price ID
-      const getTierFromPriceId = (priceId: string): string => {
-        if (priceId.includes('studio')) return 'studio';
-        if (priceId.includes('pro')) return 'pro';
-        if (priceId.includes('basic')) return 'basic';
-        return 'basic'; // default fallback
+      // SECURITY: Use production-safe tier mapping (no insecure fallbacks)
+      const getSecureTierFromPriceId = (priceId: string): string | null => {
+        const tier = getTierFromPriceId(priceId);
+        if (!tier) {
+          console.error(`SECURITY WARNING: Unknown price ID in webhook: ${priceId}`);
+          return null;
+        }
+        return tier;
       };
 
       switch (event.type) {
@@ -491,11 +594,15 @@ export async function registerRoutes(app: Express): Promise<Server> {
             
             if (userId && subscription.items.data.length > 0) {
               const priceId = subscription.items.data[0].price.id;
-              const tier = getTierFromPriceId(priceId);
+              const tier = getSecureTierFromPriceId(priceId);
               
-              await storage.updateUserStripeInfo(userId, customerId, subscription.id);
-              await storage.updateSubscriptionTier(userId, tier);
-              console.log(`Updated user ${userId} to ${tier} tier`);
+              if (tier) {
+                await storage.updateUserStripeInfo(userId, customerId, subscription.id);
+                await storage.updateSubscriptionTier(userId, tier);
+                console.log(`Updated user ${userId} to ${tier} tier`);
+              } else {
+                console.error(`Failed to update user ${userId}: invalid price ID ${priceId}`);
+              }
             }
           }
           break;
@@ -510,11 +617,15 @@ export async function registerRoutes(app: Express): Promise<Server> {
           
           if (userId && subscription.items.data.length > 0) {
             const priceId = subscription.items.data[0].price.id;
-            const tier = getTierFromPriceId(priceId);
+            const tier = getSecureTierFromPriceId(priceId);
             
-            await storage.updateUserStripeInfo(userId, customerId, subscription.id);
-            await storage.updateSubscriptionTier(userId, tier);
-            console.log(`Created subscription for user ${userId} with ${tier} tier`);
+            if (tier) {
+              await storage.updateUserStripeInfo(userId, customerId, subscription.id);
+              await storage.updateSubscriptionTier(userId, tier);
+              console.log(`Created subscription for user ${userId} with ${tier} tier`);
+            } else {
+              console.error(`Failed to create subscription for user ${userId}: invalid price ID ${priceId}`);
+            }
           }
           break;
         }
@@ -528,10 +639,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
           
           if (userId && subscription.items.data.length > 0) {
             const priceId = subscription.items.data[0].price.id;
-            const tier = getTierFromPriceId(priceId);
+            const tier = getSecureTierFromPriceId(priceId);
             
-            await storage.updateSubscriptionTier(userId, tier);
-            console.log(`Updated user ${userId} subscription to ${tier} tier`);
+            if (tier) {
+              await storage.updateSubscriptionTier(userId, tier);
+              console.log(`Updated user ${userId} subscription to ${tier} tier`);
+            } else {
+              console.error(`Failed to update subscription for user ${userId}: invalid price ID ${priceId}`);
+            }
           }
           break;
         }
@@ -562,10 +677,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
             
             if (userId && subscription.items.data.length > 0) {
               const priceId = subscription.items.data[0].price.id;
-              const tier = getTierFromPriceId(priceId);
+              const tier = getSecureTierFromPriceId(priceId);
               
-              await storage.updateSubscriptionTier(userId, tier);
-              console.log(`Confirmed ${tier} tier for user ${userId} after successful payment`);
+              if (tier) {
+                await storage.updateSubscriptionTier(userId, tier);
+                console.log(`Confirmed ${tier} tier for user ${userId} after successful payment`);
+              } else {
+                console.error(`Failed to confirm tier for user ${userId}: invalid price ID ${priceId}`);
+              }
             }
           }
           break;

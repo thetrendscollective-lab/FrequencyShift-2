@@ -3,12 +3,19 @@ import { useAuth } from "@/hooks/useAuth";
 import { Button } from "@/components/ui/button";
 import { Music, Menu, User } from "lucide-react";
 import { useState } from "react";
+import { useMutation } from "@tanstack/react-query";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
+import { AuthModals } from "@/components/AuthModals";
+import { apiRequest, queryClient } from "@/lib/queryClient";
+import { useToast } from "@/hooks/use-toast";
 
 export function NavigationHeader() {
   const { isAuthenticated, user } = useAuth();
   const [location] = useLocation();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [showLoginModal, setShowLoginModal] = useState(false);
+  const [showSignupModal, setShowSignupModal] = useState(false);
+  const { toast } = useToast();
 
   const navigation = [
     { name: "Tuner", href: "/tuner", id: "tuner" },
@@ -16,6 +23,57 @@ export function NavigationHeader() {
     { name: "Learn", href: "/education", id: "education" },
     { name: "Pricing", href: "/pricing", id: "pricing" },
   ];
+
+  // Logout mutation
+  const logoutMutation = useMutation({
+    mutationFn: async () => {
+      const response = await apiRequest("POST", "/api/auth/logout");
+      return response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/auth/user"] });
+      toast({
+        title: "Signed out",
+        description: "You've been successfully signed out.",
+      });
+    },
+    onError: (error: Error) => {
+      toast({
+        title: "Logout Failed",
+        description: error.message,
+        variant: "destructive",
+      });
+    },
+  });
+
+  const handleLogout = () => {
+    logoutMutation.mutate();
+  };
+
+  const openLoginModal = () => {
+    setShowLoginModal(true);
+    setShowSignupModal(false);
+    setMobileMenuOpen(false); // Close mobile menu when opening auth modal
+  };
+
+  const openSignupModal = () => {
+    setShowSignupModal(true);
+    setShowLoginModal(false);
+    setMobileMenuOpen(false); // Close mobile menu when opening auth modal
+  };
+
+  const closeLoginModal = () => setShowLoginModal(false);
+  const closeSignupModal = () => setShowSignupModal(false);
+
+  const switchToSignup = () => {
+    setShowLoginModal(false);
+    setShowSignupModal(true);
+  };
+
+  const switchToLogin = () => {
+    setShowSignupModal(false);
+    setShowLoginModal(true);
+  };
 
   return (
     <header className="sticky top-0 z-50 bg-background/80 backdrop-blur-xl border-b border-border">
@@ -57,15 +115,16 @@ export function NavigationHeader() {
                 <Button
                   variant="outline"
                   size="sm"
-                  onClick={() => window.location.href = '/api/logout'}
+                  onClick={handleLogout}
                   data-testid="button-logout"
+                  disabled={logoutMutation.isPending}
                 >
-                  Sign Out
+                  {logoutMutation.isPending ? "Signing out..." : "Sign Out"}
                 </Button>
               </div>
             ) : (
               <Button
-                onClick={() => window.location.href = '/api/login'}
+                onClick={openLoginModal}
                 data-testid="button-signin"
               >
                 Sign In
@@ -106,16 +165,17 @@ export function NavigationHeader() {
                         <Button
                           variant="outline"
                           className="w-full"
-                          onClick={() => window.location.href = '/api/logout'}
+                          onClick={handleLogout}
                           data-testid="button-mobile-logout"
+                          disabled={logoutMutation.isPending}
                         >
-                          Sign Out
+                          {logoutMutation.isPending ? "Signing out..." : "Sign Out"}
                         </Button>
                       </div>
                     ) : (
                       <Button
                         className="w-full"
-                        onClick={() => window.location.href = '/api/login'}
+                        onClick={openLoginModal}
                         data-testid="button-mobile-signin"
                       >
                         Sign In
@@ -128,6 +188,15 @@ export function NavigationHeader() {
           </div>
         </nav>
       </div>
+      
+      <AuthModals
+        showLoginModal={showLoginModal}
+        showSignupModal={showSignupModal}
+        onCloseLoginModal={closeLoginModal}
+        onCloseSignupModal={closeSignupModal}
+        onSwitchToSignup={switchToSignup}
+        onSwitchToLogin={switchToLogin}
+      />
     </header>
   );
 }
