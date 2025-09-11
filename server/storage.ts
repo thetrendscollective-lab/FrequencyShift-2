@@ -38,6 +38,12 @@ export interface IStorage {
   incrementUsage(userId: string, action: string, month: number, year: number): Promise<UsageTracking>;
 }
 
+// Helper function to remove sensitive data from user objects
+function stripSensitive(user: User): User {
+  const { passwordHash: _, ...userWithoutPassword } = user;
+  return { ...userWithoutPassword, passwordHash: null };
+}
+
 export class DatabaseStorage implements IStorage {
   async getUser(id: string): Promise<User | undefined> {
     const [user] = await db.select().from(users).where(eq(users.id, id));
@@ -158,7 +164,7 @@ export class DatabaseStorage implements IStorage {
     const [user] = await db
       .insert(users)
       .values({
-        email,
+        email: email.toLowerCase().trim(),
         passwordHash,
         firstName: firstName || null,
         lastName: lastName || null,
@@ -167,13 +173,11 @@ export class DatabaseStorage implements IStorage {
       })
       .returning();
     
-    // Remove passwordHash from returned user for security
-    const { passwordHash: _, ...userWithoutPassword } = user;
-    return { ...userWithoutPassword, passwordHash: null };
+    return stripSensitive(user);
   }
 
   async getUserByEmail(email: string): Promise<User | undefined> {
-    const [user] = await db.select().from(users).where(eq(users.email, email));
+    const [user] = await db.select().from(users).where(eq(users.email, email.toLowerCase().trim()));
     return user || undefined;
   }
 
@@ -187,9 +191,7 @@ export class DatabaseStorage implements IStorage {
       .where(eq(users.id, userId))
       .returning();
     
-    // Remove passwordHash from returned user for security
-    const { passwordHash: _, ...userWithoutPassword } = user;
-    return { ...userWithoutPassword, passwordHash: null };
+    return stripSensitive(user);
   }
 
   async verifyEmail(userId: string): Promise<User> {
@@ -202,7 +204,7 @@ export class DatabaseStorage implements IStorage {
       .where(eq(users.id, userId))
       .returning();
     
-    return user;
+    return stripSensitive(user);
   }
 
   async setUserRole(userId: string, role: string): Promise<User> {
@@ -215,7 +217,7 @@ export class DatabaseStorage implements IStorage {
       .where(eq(users.id, userId))
       .returning();
     
-    return user;
+    return stripSensitive(user);
   }
 }
 

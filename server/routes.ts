@@ -1,7 +1,9 @@
 import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
-import { setupAuth, isAuthenticated } from "./replitAuth";
+import { setupAuth, isAuthenticated, hashPassword, verifyPassword, loginUser, logoutUser } from "./auth";
+import rateLimit from "express-rate-limit";
+import { userRegistrationSchema, userLoginSchema, type User } from "@shared/schema";
 import {
   ObjectStorageService,
   ObjectNotFoundError,
@@ -21,21 +23,124 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Auth middleware
   await setupAuth(app);
 
+  // Rate limiting for auth endpoints
+  const authLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000, // 15 minutes
+    max: 5, // 5 attempts per window
+    message: { error: "Too many authentication attempts, please try again later." },
+    standardHeaders: true,
+    legacyHeaders: false,
+  });
+
   // Auth routes
-  app.get('/api/auth/user', isAuthenticated, async (req: any, res) => {
+  app.post('/api/auth/register', authLimiter, async (req, res) => {
     try {
-      const userId = (req.user as any)?.claims?.sub;
-      const user = await storage.getUser(userId);
-      res.json(user);
+      const validatedData = userRegistrationSchema.parse(req.body);
+      const { email, password, firstName, lastName } = validatedData;
+
+      // Check if user already exists
+      const existingUser = await storage.getUserByEmail(email);
+      if (existingUser) {
+        return res.status(409).json({ error: "User with this email already exists" });
+      }
+
+      // Hash password and create user
+      const passwordHash = await hashPassword(password);
+      const user = await storage.createUserWithPassword(email, passwordHash, firstName, lastName);
+      
+      // Log the user in
+      loginUser(req, user);
+      
+      res.status(201).json({ 
+        message: "User created successfully",
+        user: {
+          id: user.id,
+          email: user.email,
+          firstName: user.firstName,
+          lastName: user.lastName,
+          role: user.role,
+          subscriptionTier: user.subscriptionTier
+        }
+      });
+    } catch (error: any) {
+      console.error("Registration error:", error);
+      if (error.name === 'ZodError') {
+        return res.status(400).json({ error: "Invalid input data", details: error.errors });
+      }
+      res.status(500).json({ error: "Failed to create user" });
+    }
+  });
+
+  app.post('/api/auth/login', authLimiter, async (req, res) => {
+    try {
+      const validatedData = userLoginSchema.parse(req.body);
+      const { email, password } = validatedData;
+
+      // Get user by email
+      const user = await storage.getUserByEmail(email);
+      if (!user || !user.passwordHash) {
+        return res.status(401).json({ error: "Invalid email or password" });
+      }
+
+      // Verify password
+      const isValidPassword = await verifyPassword(password, user.passwordHash);
+      if (!isValidPassword) {
+        return res.status(401).json({ error: "Invalid email or password" });
+      }
+
+      // Log the user in
+      loginUser(req, user);
+      
+      res.json({ 
+        message: "Login successful",
+        user: {
+          id: user.id,
+          email: user.email,
+          firstName: user.firstName,
+          lastName: user.lastName,
+          role: user.role,
+          subscriptionTier: user.subscriptionTier
+        }
+      });
+    } catch (error: any) {
+      console.error("Login error:", error);
+      if (error.name === 'ZodError') {
+        return res.status(400).json({ error: "Invalid input data", details: error.errors });
+      }
+      res.status(500).json({ error: "Login failed" });
+    }
+  });
+
+  app.post('/api/auth/logout', async (req, res) => {
+    try {
+      await logoutUser(req);
+      res.json({ message: "Logout successful" });
+    } catch (error) {
+      console.error("Logout error:", error);
+      res.status(500).json({ error: "Logout failed" });
+    }
+  });
+
+  app.get('/api/auth/me', isAuthenticated, async (req, res) => {
+    try {
+      const user = req.user as User;
+      res.json({
+        id: user.id,
+        email: user.email,
+        firstName: user.firstName,
+        lastName: user.lastName,
+        role: user.role,
+        subscriptionTier: user.subscriptionTier
+      });
     } catch (error) {
       console.error("Error fetching user:", error);
-      res.status(500).json({ message: "Failed to fetch user" });
+      res.status(500).json({ error: "Failed to fetch user" });
     }
   });
 
   // Object storage routes for audio files
   app.get("/objects/:objectPath(*)", isAuthenticated, async (req, res) => {
-    const userId = (req.user as any)?.claims?.sub;
+    const userId = (req.user as User).id;
     const objectStorageService = new ObjectStorageService();
     try {
       const objectFile = await objectStorageService.getObjectEntityFile(
@@ -68,7 +173,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Audio processing routes
   app.post("/api/audio/upload", isAuthenticated, async (req, res) => {
     try {
-      const userId = (req.user as any)?.claims?.sub;
+      const userId = (req.user as User).id;
       const { filename, objectPath, targetFrequency } = req.body;
 
       if (!filename || !objectPath || !targetFrequency) {
@@ -124,7 +229,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.post("/api/audio/process", isAuthenticated, async (req, res) => {
     try {
       const { audioFileId } = req.body;
-      const userId = (req.user as any)?.claims?.sub;
+      const userId = (req.user as User).id;
 
       const audioFile = await storage.getAudioFile(audioFileId);
       if (!audioFile || audioFile.userId !== userId) {
@@ -155,7 +260,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.get("/api/audio/status/:id", isAuthenticated, async (req, res) => {
     try {
       const audioFile = await storage.getAudioFile(req.params.id);
-      const userId = (req.user as any)?.claims?.sub;
+      const userId = (req.user as User).id;
 
       if (!audioFile || audioFile.userId !== userId) {
         return res.status(404).json({ error: "Audio file not found" });
@@ -171,7 +276,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Usage tracking routes
   app.get("/api/usage", isAuthenticated, async (req, res) => {
     try {
-      const userId = (req.user as any)?.claims?.sub;
+      const userId = (req.user as User).id;
       const currentDate = new Date();
       const month = currentDate.getMonth() + 1;
       const year = currentDate.getFullYear();
@@ -202,7 +307,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Subscription routes
   app.post('/api/create-subscription', isAuthenticated, async (req, res) => {
     try {
-      const userId = (req.user as any)?.claims?.sub;
+      const userId = (req.user as User).id;
       const { priceId } = req.body;
 
       if (!priceId) {
