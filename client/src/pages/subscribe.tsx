@@ -14,10 +14,11 @@ import { isUnauthorizedError } from "@/lib/authUtils";
 import { Music, Zap, Crown, ArrowLeft, Check } from "lucide-react";
 import { Link } from "wouter";
 
-if (!import.meta.env.VITE_STRIPE_PUBLIC_KEY) {
-  throw new Error('Missing required Stripe key: VITE_STRIPE_PUBLIC_KEY');
+const stripePublicKey = import.meta.env.TESTING_VITE_STRIPE_PUBLIC_KEY || import.meta.env.VITE_STRIPE_PUBLIC_KEY;
+if (!stripePublicKey) {
+  throw new Error('Missing required Stripe key: TESTING_VITE_STRIPE_PUBLIC_KEY or VITE_STRIPE_PUBLIC_KEY');
 }
-const stripePromise = loadStripe(import.meta.env.VITE_STRIPE_PUBLIC_KEY);
+const stripePromise = loadStripe(stripePublicKey);
 
 const SubscribeForm = ({ selectedPlan }: { selectedPlan: string }) => {
   const stripe = useStripe();
@@ -155,10 +156,14 @@ export default function Subscribe() {
         const priceIdResponse = await apiRequest("GET", "/api/stripe/price-ids");
         const priceIdMap = await priceIdResponse.json();
 
+        console.log("Price IDs:", priceIdMap);
+        console.log("Selected plan:", selectedPlan);
+
         const response = await apiRequest("POST", "/api/create-subscription", { 
           priceId: priceIdMap[selectedPlan]
         });
         const data = await response.json();
+        console.log("Subscription response:", data);
         setClientSecret(data.clientSecret);
       } catch (error) {
         if (isUnauthorizedError(error as Error)) {
