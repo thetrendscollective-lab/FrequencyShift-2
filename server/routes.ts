@@ -39,6 +39,10 @@ const STRIPE_PRICE_ID_TO_TIER: Record<string, string> = {
   ...(process.env.STRIPE_BASIC_PRICE_ID ? { [process.env.STRIPE_BASIC_PRICE_ID]: 'basic' } : {}),
   ...(process.env.STRIPE_PRO_PRICE_ID ? { [process.env.STRIPE_PRO_PRICE_ID]: 'pro' } : {}),
   ...(process.env.STRIPE_STUDIO_PRICE_ID ? { [process.env.STRIPE_STUDIO_PRICE_ID]: 'studio' } : {}),
+  // Temporary fallback price IDs (replace with real Stripe price IDs)
+  'price_basic': 'basic',
+  'price_pro': 'pro', 
+  'price_studio': 'studio',
 };
 
 // SECURITY: Get list of allowed price IDs for validation
