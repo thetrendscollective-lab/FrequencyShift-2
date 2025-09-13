@@ -14,9 +14,6 @@ import Stripe from "stripe";
 
 // Validate required environment variables at startup
 const stripeSecretKey = process.env.TESTING_STRIPE_SECRET_KEY || process.env.STRIPE_SECRET_KEY;
-console.log('TESTING_STRIPE_SECRET_KEY:', process.env.TESTING_STRIPE_SECRET_KEY ? 'EXISTS' : 'MISSING');
-console.log('STRIPE_SECRET_KEY:', process.env.STRIPE_SECRET_KEY ? 'EXISTS' : 'MISSING');
-console.log('Using Stripe key starting with:', stripeSecretKey?.substring(0, 10) + '...');
 if (!stripeSecretKey) {
   throw new Error('Missing required Stripe secret: TESTING_STRIPE_SECRET_KEY or STRIPE_SECRET_KEY');
 }
