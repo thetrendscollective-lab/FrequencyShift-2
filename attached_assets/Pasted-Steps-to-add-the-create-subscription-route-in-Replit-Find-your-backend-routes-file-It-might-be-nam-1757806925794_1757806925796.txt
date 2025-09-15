@@ -1,0 +1,72 @@
+Steps to add the create-subscription route in Replit
+
+Find your backend routes file
+
+It might be named something like server/index.ts, server/routes.ts, or server.js.
+
+Look for where you already have app.post("/api/create-subscription", …) or similar.
+
+Replace that handler
+
+If you already have a create-subscription route, replace its contents with the version I sent you.
+
+If you don’t, paste the new route below your imports and make sure it’s registered with your Express app.
+
+Example:
+
+import express from 'express';
+import Stripe from 'stripe';
+
+const app = express();
+const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!, {
+  apiVersion: '2023-10-16',
+});
+
+// 👇 Paste the new route here
+app.post('/api/create-subscription', express.json(), async (req, res) => {
+  try {
+    const { priceId, customerEmail } = req.body;
+
+    if (!priceId) {
+      return res.status(400).json({ error: 'Missing priceId' });
+    }
+
+    const customer = await stripe.customers.create({ email: customerEmail });
+
+    const subscription = await stripe.subscriptions.create({
+      customer: customer.id,
+      items: [{ price: priceId }],
+      payment_behavior: 'default_incomplete',
+      payment_settings: { save_default_payment_method: 'on_subscription' },
+      expand: ['latest_invoice.payment_intent'],
+    });
+
+    const clientSecret = (subscription.latest_invoice?.payment_intent as Stripe.PaymentIntent).client_secret;
+
+    if (!clientSecret) {
+      return res.status(500).json({ error: 'No clientSecret returned' });
+    }
+
+    res.json({ clientSecret, subscriptionId: subscription.id });
+  } catch (err: any) {
+    console.error('Error creating subscription:', err);
+    res.status(500).json({ error: err.message });
+  }
+});
+
+
+Restart your Replit app (click Run again).
+
+Test it
+
+Open your app in a new tab.
+
+Start the subscription flow.
+
+Open DevTools → Network → create-subscription → Response.
+
+You should now see a JSON with "clientSecret": "pi_…_secret_…".
+
+Check the UI
+
+The spinner should stop, and the Stripe card input should appear.

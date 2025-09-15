@@ -403,6 +403,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Subscription routes
   app.post('/api/create-subscription', isAuthenticated, async (req, res) => {
     try {
+      console.log('=== CREATE SUBSCRIPTION DEBUG ===');
+      console.log('Stripe key being used:', process.env.TESTING_STRIPE_SECRET_KEY ? 'TESTING_STRIPE_SECRET_KEY' : 'STRIPE_SECRET_KEY');
+      console.log('Key prefix:', stripeSecretKey?.substring(0, 20) + '...');
+      
       const userId = (req.user as User).id;
       const { priceId } = req.body;
 
@@ -450,14 +454,21 @@ export async function registerRoutes(app: Express): Promise<Server> {
         customer: customerId,
         items: [{ price: priceId }],
         payment_behavior: 'default_incomplete',
+        payment_settings: { save_default_payment_method: 'on_subscription' },
         expand: ['latest_invoice.payment_intent'],
       });
+
+      const clientSecret = (subscription.latest_invoice as any)?.payment_intent?.client_secret;
+
+      if (!clientSecret) {
+        return res.status(500).json({ error: 'No clientSecret returned' });
+      }
 
       await storage.updateUserStripeInfo(userId, customerId, subscription.id);
 
       res.json({
+        clientSecret,
         subscriptionId: subscription.id,
-        clientSecret: (subscription.latest_invoice as any)?.payment_intent?.client_secret,
       });
     } catch (error) {
       console.error("Error creating subscription:", error);
