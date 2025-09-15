@@ -446,6 +446,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
 
       // Create subscription
+      console.log('Creating subscription with price ID:', priceId);
       const subscription = await stripe.subscriptions.create({
         customer: customerId,
         items: [{ price: priceId }],
@@ -454,9 +455,15 @@ export async function registerRoutes(app: Express): Promise<Server> {
         expand: ['latest_invoice.payment_intent'],
       });
 
+      console.log('Subscription created:', subscription.id, 'Status:', subscription.status);
+      console.log('Latest invoice:', subscription.latest_invoice ? 'Found' : 'Not found');
+      console.log('Payment intent:', (subscription.latest_invoice as any)?.payment_intent ? 'Found' : 'Not found');
+
       const clientSecret = (subscription.latest_invoice as any)?.payment_intent?.client_secret;
+      console.log('Client secret:', clientSecret ? 'Found' : 'Not found');
 
       if (!clientSecret) {
+        console.error('Subscription object:', JSON.stringify(subscription, null, 2));
         return res.status(500).json({ error: 'No clientSecret returned' });
       }
 
