@@ -20,7 +20,7 @@ if (!stripePublicKey) {
 }
 const stripePromise = loadStripe(stripePublicKey);
 
-const SubscribeForm = ({ selectedPlan }: { selectedPlan: string }) => {
+const SubscribeForm = ({ selectedPlan, setupIntentId, priceId }: { selectedPlan: string, setupIntentId: string, priceId: string }) => {
   const stripe = useStripe();
   const elements = useElements();
   const { toast } = useToast();
@@ -36,24 +36,25 @@ const SubscribeForm = ({ selectedPlan }: { selectedPlan: string }) => {
     setIsProcessing(true);
 
     try {
-      const { error } = await stripe.confirmPayment({
+      // Confirm the setup intent to save payment method
+      const { error: setupError } = await stripe.confirmSetup({
         elements,
         confirmParams: {
-          return_url: `${window.location.origin}?payment=success`,
+          return_url: `${window.location.origin}/subscribe?setup=success&setupIntentId=${setupIntentId}&priceId=${priceId}`,
         },
       });
 
-      if (error) {
+      if (setupError) {
         toast({
-          title: "Payment Failed",
-          description: error.message,
+          title: "Payment Method Setup Failed",
+          description: setupError.message,
           variant: "destructive",
         });
       }
     } catch (error) {
       toast({
         title: "Payment Error",
-        description: "An unexpected error occurred during payment processing.",
+        description: "An unexpected error occurred during payment method setup.",
         variant: "destructive",
       });
     } finally {
@@ -88,6 +89,8 @@ export default function Subscribe() {
   const { toast } = useToast();
   const [location] = useLocation();
   const [clientSecret, setClientSecret] = useState("");
+  const [setupIntentId, setSetupIntentId] = useState("");
+  const [priceId, setPriceId] = useState("");
   const [selectedPlan, setSelectedPlan] = useState("basic");
   const [showLoginModal, setShowLoginModal] = useState(false);
   const [showSignupModal, setShowSignupModal] = useState(false);
@@ -131,18 +134,43 @@ export default function Subscribe() {
     }
   }, [location]);
 
-  // Check for payment success
+  // Check for setup success and create subscription
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    if (params.get('payment') === 'success') {
-      toast({
-        title: "Payment Successful",
-        description: "Welcome to Frequency Shift! Your subscription is now active.",
-      });
-      // Redirect to home after showing success message
-      setTimeout(() => {
-        window.location.href = '/';
-      }, 2000);
+    if (params.get('setup') === 'success') {
+      const setupIntentId = params.get('setupIntentId');
+      const priceId = params.get('priceId');
+      
+      if (setupIntentId && priceId) {
+        const confirmSubscription = async () => {
+          try {
+            const response = await apiRequest("POST", "/api/confirm-subscription", {
+              setupIntentId,
+              priceId
+            });
+            const data = await response.json();
+            
+            if (data.subscriptionId) {
+              toast({
+                title: "Payment Successful",
+                description: "Welcome to Frequency Shift! Your subscription is now active.",
+              });
+              // Redirect to home after showing success message
+              setTimeout(() => {
+                window.location.href = '/';
+              }, 2000);
+            }
+          } catch (error) {
+            toast({
+              title: "Subscription Error",
+              description: "Failed to create subscription. Please contact support.",
+              variant: "destructive",
+            });
+          }
+        };
+        
+        confirmSubscription();
+      }
     }
   }, [toast]);
 
@@ -163,8 +191,10 @@ export default function Subscribe() {
           priceId: priceIdMap[selectedPlan]
         });
         const data = await response.json();
-        console.log("Subscription response:", data);
+        console.log("Setup intent response:", data);
         setClientSecret(data.clientSecret);
+        setSetupIntentId(data.setupIntentId);
+        setPriceId(data.priceId);
       } catch (error) {
         if (isUnauthorizedError(error as Error)) {
           toast({
@@ -300,9 +330,9 @@ export default function Subscribe() {
             <CardContent className="p-8">
               <h3 className="text-lg font-semibold mb-6">Payment Information</h3>
               
-              {clientSecret ? (
+              {clientSecret && setupIntentId && priceId ? (
                 <Elements stripe={stripePromise} options={{ clientSecret }}>
-                  <SubscribeForm selectedPlan={selectedPlan} />
+                  <SubscribeForm selectedPlan={selectedPlan} setupIntentId={setupIntentId} priceId={priceId} />
                 </Elements>
               ) : (
                 <div className="text-center py-8">

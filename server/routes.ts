@@ -445,37 +445,79 @@ export async function registerRoutes(app: Express): Promise<Server> {
         }
       }
 
-      // Create subscription
-      console.log('Creating subscription with price ID:', priceId);
-      const subscription = await stripe.subscriptions.create({
+      // Create a setup intent first to collect payment method
+      const setupIntent = await stripe.setupIntents.create({
         customer: customerId,
-        items: [{ price: priceId }],
-        payment_behavior: 'default_incomplete',
-        payment_settings: { save_default_payment_method: 'on_subscription' },
-        expand: ['latest_invoice.payment_intent'],
+        payment_method_types: ['card'],
+        usage: 'off_session',
+        metadata: {
+          priceId,
+          userId,
+        },
       });
 
-      console.log('Subscription created:', subscription.id, 'Status:', subscription.status);
-      console.log('Latest invoice:', subscription.latest_invoice ? 'Found' : 'Not found');
-      console.log('Payment intent:', (subscription.latest_invoice as any)?.payment_intent ? 'Found' : 'Not found');
-
-      const clientSecret = (subscription.latest_invoice as any)?.payment_intent?.client_secret;
-      console.log('Client secret:', clientSecret ? 'Found' : 'Not found');
+      // Store the price ID and setup intent for later subscription creation
+      // We'll create the actual subscription after payment method is attached
+      const clientSecret = setupIntent.client_secret;
 
       if (!clientSecret) {
-        console.error('Subscription object:', JSON.stringify(subscription, null, 2));
-        return res.status(500).json({ error: 'No clientSecret returned' });
+        return res.status(500).json({ error: 'No clientSecret returned from setup intent' });
       }
 
-      await storage.updateUserStripeInfo(userId, customerId, subscription.id);
-
+      // Don't create subscription yet - will be created after payment method is confirmed
       res.json({
         clientSecret,
-        subscriptionId: subscription.id,
+        setupIntentId: setupIntent.id,
+        priceId, // Send back so frontend knows what subscription to create after payment
       });
     } catch (error) {
       console.error("Error creating subscription:", error);
       res.status(500).json({ error: "Failed to create subscription" });
+    }
+  });
+
+  // Complete subscription after setup intent is confirmed
+  app.post('/api/confirm-subscription', isAuthenticated, async (req, res) => {
+    try {
+      const userId = (req.user as User).id;
+      const { setupIntentId, priceId } = req.body;
+
+      if (!setupIntentId || !priceId) {
+        return res.status(400).json({ error: "Setup intent ID and price ID are required" });
+      }
+
+      // Retrieve the setup intent to get the payment method
+      const setupIntent = await stripe.setupIntents.retrieve(setupIntentId);
+      
+      if (setupIntent.status !== 'succeeded') {
+        return res.status(400).json({ error: "Payment method setup not completed" });
+      }
+
+      const paymentMethodId = setupIntent.payment_method;
+      const customerId = setupIntent.customer;
+
+      if (!paymentMethodId || !customerId) {
+        return res.status(400).json({ error: "Payment method or customer not found" });
+      }
+
+      // Create the subscription with the confirmed payment method
+      const subscription = await stripe.subscriptions.create({
+        customer: customerId as string,
+        items: [{ price: priceId }],
+        default_payment_method: paymentMethodId as string,
+        expand: ['latest_invoice.payment_intent'],
+      });
+
+      // Update user's subscription info
+      await storage.updateUserStripeInfo(userId, customerId as string, subscription.id);
+
+      res.json({
+        subscriptionId: subscription.id,
+        status: subscription.status,
+      });
+    } catch (error) {
+      console.error("Error confirming subscription:", error);
+      res.status(500).json({ error: "Failed to confirm subscription" });
     }
   });
 
