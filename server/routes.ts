@@ -403,10 +403,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Subscription routes
   app.post('/api/create-subscription', isAuthenticated, async (req, res) => {
     try {
-      console.log('=== CREATE SUBSCRIPTION DEBUG ===');
-      console.log('Stripe key being used:', process.env.TESTING_STRIPE_SECRET_KEY ? 'TESTING_STRIPE_SECRET_KEY' : 'STRIPE_SECRET_KEY');
-      console.log('Key prefix:', stripeSecretKey?.substring(0, 20) + '...');
-      
       const userId = (req.user as User).id;
       const { priceId } = req.body;
 
