@@ -127,7 +127,7 @@ export default function Subscribe() {
 
   // Get plan from URL params
   useEffect(() => {
-    const params = new URLSearchParams(location.split('?')[1] || '');
+    const params = new URLSearchParams(window.location.search);
     const plan = params.get('plan');
     if (plan && ['basic', 'pro', 'studio'].includes(plan)) {
       setSelectedPlan(plan);
@@ -184,14 +184,10 @@ export default function Subscribe() {
         const priceIdResponse = await apiRequest("GET", "/api/stripe/price-ids");
         const priceIdMap = await priceIdResponse.json();
 
-        console.log("Price IDs:", priceIdMap);
-        console.log("Selected plan:", selectedPlan);
-
         const response = await apiRequest("POST", "/api/create-subscription", { 
           priceId: priceIdMap[selectedPlan]
         });
         const data = await response.json();
-        console.log("Setup intent response:", data);
         setClientSecret(data.clientSecret);
         setSetupIntentId(data.setupIntentId);
         setPriceId(data.priceId);
