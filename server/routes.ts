@@ -78,6 +78,74 @@ const validateReturnUrl = (url: string): string => {
 };
 
 export async function registerRoutes(app: Express): Promise<Server> {
+  // Success and cancel routes for Stripe redirects (inline HTML)
+  // Register these FIRST to prevent catch-all interference
+  app.get('/success', (req, res) => {
+    console.log('SUCCESS ROUTE HIT - serving inline HTML');
+    res.status(200).send(`
+      <!DOCTYPE html>
+      <html>
+        <head>
+          <title>Success</title>
+          <meta name="viewport" content="width=device-width, initial-scale=1">
+          <style>
+            body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; 
+                   background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); 
+                   min-height: 100vh; display: flex; align-items: center; justify-content: center; 
+                   margin: 0; color: white; text-align: center; }
+            .container { max-width: 500px; padding: 2rem; }
+            h1 { font-size: 2rem; margin-bottom: 1rem; }
+            p { font-size: 1.1rem; margin-bottom: 2rem; opacity: 0.9; }
+            .button { background: white; color: #667eea; padding: 12px 24px; border-radius: 8px; 
+                      text-decoration: none; font-weight: 600; display: inline-block; margin: 0.5rem; }
+          </style>
+        </head>
+        <body>
+          <div class="container">
+            <h1>🎉 Success!</h1>
+            <p>Your subscription was successful. Welcome to the Frequency Shift!</p>
+            <a href="/" class="button">Go to App</a>
+          </div>
+          <script>
+            setTimeout(() => window.location.href = '/', 3000);
+          </script>
+        </body>
+      </html>
+    `);
+  });
+
+  app.get('/cancel', (req, res) => {
+    console.log('CANCEL ROUTE HIT - serving inline HTML');
+    res.status(200).send(`
+      <!DOCTYPE html>
+      <html>
+        <head>
+          <title>Checkout Canceled</title>
+          <meta name="viewport" content="width=device-width, initial-scale=1">
+          <style>
+            body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; 
+                   background: linear-gradient(135deg, #ffeaa7 0%, #fab1a0 100%); 
+                   min-height: 100vh; display: flex; align-items: center; justify-content: center; 
+                   margin: 0; color: #2d3436; text-align: center; }
+            .container { max-width: 500px; padding: 2rem; }
+            h1 { font-size: 2rem; margin-bottom: 1rem; }
+            p { font-size: 1.1rem; margin-bottom: 2rem; opacity: 0.8; }
+            .button { background: #2d3436; color: white; padding: 12px 24px; border-radius: 8px; 
+                      text-decoration: none; font-weight: 600; display: inline-block; margin: 0.5rem; }
+          </style>
+        </head>
+        <body>
+          <div class="container">
+            <h1>❌ Checkout Canceled</h1>
+            <p>Your payment was not completed. You can try again anytime.</p>
+            <a href="/pricing" class="button">Try Again</a>
+            <a href="/" class="button">Back to App</a>
+          </div>
+        </body>
+      </html>
+    `);
+  });
+
   // Auth middleware
   await setupAuth(app);
 
@@ -834,14 +902,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Success and cancel routes for Stripe redirects (serve static files)
-  app.get('/success', (req, res) => {
-    res.sendFile(path.join(process.cwd(), "public", "success.html"));
-  });
-
-  app.get('/cancel', (req, res) => {
-    res.sendFile(path.join(process.cwd(), "public", "cancel.html"));
-  });
 
   const httpServer = createServer(app);
   return httpServer;
