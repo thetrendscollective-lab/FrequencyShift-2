@@ -573,6 +573,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const baseUrl = 'https://frequency-shift-2-thetrendscollec.replit.app';
       const validSuccessUrl = `${baseUrl}/success`;
       const validCancelUrl = `${baseUrl}/cancel`;
+      
+      console.log('🔍 STRIPE CHECKOUT DEBUG:');
+      console.log('Base URL:', baseUrl);
+      console.log('Success URL:', validSuccessUrl);
+      console.log('Cancel URL:', validCancelUrl);
+      console.log('Price ID:', priceId);
 
       // Create checkout session
       const session = await stripe.checkout.sessions.create({
@@ -597,6 +603,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
           userId: userId,
         },
       });
+
+      console.log('✅ CHECKOUT SESSION CREATED:');
+      console.log('Session ID:', session.id);
+      console.log('Session URL:', session.url);
+      console.log('Actual success_url in session:', session.success_url);
+      console.log('Actual cancel_url in session:', session.cancel_url);
 
       res.json({
         sessionId: session.id,
