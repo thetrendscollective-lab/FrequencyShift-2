@@ -569,18 +569,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
         }
       }
 
-      // Configure proper success and cancel URLs
-      const baseUrl = process.env.APP_URL || 'https://frequency-shift-2-thetrendscollec.replit.app';
+      // Configure proper success and cancel URLs - force production URL
+      const baseUrl = 'https://frequency-shift-2-thetrendscollec.replit.app';
       const validSuccessUrl = `${baseUrl}/success`;
       const validCancelUrl = `${baseUrl}/cancel`;
-      
-      // Debug: Log the URLs being used
-      console.log('Creating checkout session with URLs:', {
-        baseUrl,
-        successUrl: validSuccessUrl,
-        cancelUrl: validCancelUrl,
-        envAppUrl: process.env.APP_URL
-      });
 
       // Create checkout session
       const session = await stripe.checkout.sessions.create({
