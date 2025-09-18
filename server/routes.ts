@@ -570,7 +570,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
 
       // Configure proper success and cancel URLs
-      const baseUrl = process.env.APP_URL || 'http://localhost:5000';
+      const baseUrl = process.env.APP_URL || 'https://frequency-shift-2-thetrendscollec.replit.app';
       const validSuccessUrl = `${baseUrl}/success`;
       const validCancelUrl = `${baseUrl}/cancel`;
 
