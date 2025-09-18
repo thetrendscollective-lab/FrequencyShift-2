@@ -821,14 +821,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Success and cancel routes for Stripe checkout redirects
-  app.get('/success', (req, res) => {
-    res.send("<h1>🎉 Success! Your subscription is active.</h1><p>Thank you for supporting the Frequency Shift App.</p>");
-  });
-
-  app.get('/cancel', (req, res) => {
-    res.send("<h1>⚠️ Checkout Canceled</h1><p>You can try again anytime.</p>");
-  });
+  // Success and cancel routes will be handled by frontend React router
 
   const httpServer = createServer(app);
   return httpServer;
