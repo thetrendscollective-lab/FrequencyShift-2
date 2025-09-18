@@ -41,10 +41,4 @@ integrations = ["javascript_log_in_with_replit:1.0.0"]
 localPort = 5000
 externalPort = 80
 
-[[ports]]
-localPort = 40647
-externalPort = 3001
 
-[[ports]]
-localPort = 43449
-externalPort = 3000
