@@ -22,8 +22,6 @@ const CheckoutButton = ({ selectedPlan, priceId }: { selectedPlan: string, price
     try {
       const response = await apiRequest("POST", "/api/create-checkout-session", {
         priceId,
-        successUrl: `${window.location.origin}/`,
-        cancelUrl: `${window.location.origin}/pricing`,
       });
       
       const data = await response.json();

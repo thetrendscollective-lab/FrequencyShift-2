@@ -525,7 +525,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.post('/api/create-checkout-session', isAuthenticated, async (req, res) => {
     try {
       const userId = (req.user as User).id;
-      const { priceId, successUrl, cancelUrl } = req.body;
+      const { priceId } = req.body;
 
       if (!priceId) {
         return res.status(400).json({ error: "Price ID is required" });
@@ -552,8 +552,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
         });
         
         if (existingCustomers.data.length > 0) {
-          // Use existing customer
+          // Use existing customer and ensure userId is in metadata
           customerId = existingCustomers.data[0].id;
+          await stripe.customers.update(customerId, {
+            metadata: { userId },
+          });
           await storage.updateUserStripeInfo(userId, customerId, "");
         } else {
           // Create new customer
@@ -566,9 +569,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
         }
       }
 
-      // SECURITY: Validate return URLs using server-side APP_URL (prevent open redirects)
-      const validSuccessUrl = validateReturnUrl(successUrl) + '?payment=success';
-      const validCancelUrl = validateReturnUrl(cancelUrl) + '?payment=cancelled';
+      // Configure proper success and cancel URLs
+      const baseUrl = process.env.APP_URL || 'http://localhost:5000';
+      const validSuccessUrl = `${baseUrl}/success`;
+      const validCancelUrl = `${baseUrl}/cancel`;
 
       // Create checkout session
       const session = await stripe.checkout.sessions.create({
@@ -815,6 +819,17 @@ export async function registerRoutes(app: Express): Promise<Server> {
       
       res.status(500).json({ error: "Webhook processing failed" });
     }
+  });
+
+  // Success and cancel routes for Stripe checkout redirects
+  app.get('/success', (req, res) => {
+    // Redirect to the home page with success indicator
+    res.redirect('/?payment=success');
+  });
+
+  app.get('/cancel', (req, res) => {
+    // Redirect to pricing page with cancel indicator  
+    res.redirect('/pricing?payment=cancelled');
   });
 
   const httpServer = createServer(app);
