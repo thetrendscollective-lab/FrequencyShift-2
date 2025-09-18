@@ -821,7 +821,72 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Success and cancel routes will be handled by frontend React router
+  // Success and cancel routes for Stripe redirects (server-side HTML)
+  app.get('/success', (req, res) => {
+    res.send(`
+      <!DOCTYPE html>
+      <html lang="en">
+      <head>
+        <meta charset="UTF-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        <title>Subscription Success - Frequency Shift</title>
+        <style>
+          body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); min-height: 100vh; display: flex; align-items: center; justify-content: center; margin: 0; color: white; }
+          .container { text-align: center; max-width: 500px; padding: 2rem; }
+          .icon { font-size: 4rem; margin-bottom: 1rem; }
+          h1 { font-size: 2rem; margin-bottom: 1rem; }
+          p { font-size: 1.1rem; margin-bottom: 2rem; opacity: 0.9; }
+          .button { background: white; color: #667eea; padding: 12px 24px; border-radius: 8px; text-decoration: none; font-weight: 600; display: inline-block; margin: 0.5rem; transition: transform 0.2s; }
+          .button:hover { transform: translateY(-1px); }
+        </style>
+      </head>
+      <body>
+        <div class="container">
+          <div class="icon">🎉</div>
+          <h1>Success! Your subscription is active.</h1>
+          <p>Thank you for supporting the Frequency Shift App! Your 7-day free trial has started.</p>
+          <a href="/" class="button">Go to App Dashboard</a>
+          <a href="/pricing" class="button">View Subscription Details</a>
+        </div>
+        <script>
+          // Auto-redirect to app after 5 seconds
+          setTimeout(() => window.location.href = '/', 5000);
+        </script>
+      </body>
+      </html>
+    `);
+  });
+
+  app.get('/cancel', (req, res) => {
+    res.send(`
+      <!DOCTYPE html>
+      <html lang="en">
+      <head>
+        <meta charset="UTF-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        <title>Checkout Canceled - Frequency Shift</title>
+        <style>
+          body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: linear-gradient(135deg, #ffeaa7 0%, #fab1a0 100%); min-height: 100vh; display: flex; align-items: center; justify-content: center; margin: 0; color: #2d3436; }
+          .container { text-align: center; max-width: 500px; padding: 2rem; }
+          .icon { font-size: 4rem; margin-bottom: 1rem; }
+          h1 { font-size: 2rem; margin-bottom: 1rem; }
+          p { font-size: 1.1rem; margin-bottom: 2rem; opacity: 0.8; }
+          .button { background: #2d3436; color: white; padding: 12px 24px; border-radius: 8px; text-decoration: none; font-weight: 600; display: inline-block; margin: 0.5rem; transition: transform 0.2s; }
+          .button:hover { transform: translateY(-1px); }
+        </style>
+      </head>
+      <body>
+        <div class="container">
+          <div class="icon">⚠️</div>
+          <h1>Checkout Canceled</h1>
+          <p>No worries! You can try again anytime. Your account remains active with free features.</p>
+          <a href="/pricing" class="button">Try Again</a>
+          <a href="/" class="button">Back to App</a>
+        </div>
+      </body>
+      </html>
+    `);
+  });
 
   const httpServer = createServer(app);
   return httpServer;
