@@ -823,13 +823,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   // Success and cancel routes for Stripe checkout redirects
   app.get('/success', (req, res) => {
-    // Redirect to the home page with success indicator
-    res.redirect('/?payment=success');
+    res.send("<h1>🎉 Success! Your subscription is active.</h1><p>Thank you for supporting the Frequency Shift App.</p>");
   });
 
   app.get('/cancel', (req, res) => {
-    // Redirect to pricing page with cancel indicator  
-    res.redirect('/pricing?payment=cancelled');
+    res.send("<h1>⚠️ Checkout Canceled</h1><p>You can try again anytime.</p>");
   });
 
   const httpServer = createServer(app);
