@@ -3,8 +3,6 @@ import { useLocation } from "wouter";
 import { NavigationHeader } from "@/components/NavigationHeader";
 import { AuthModals } from "@/components/AuthModals";
 import { useAuth } from "@/hooks/useAuth";
-import { useStripe, Elements, PaymentElement, useElements } from '@stripe/react-stripe-js';
-import { loadStripe } from '@stripe/stripe-js';
 import { apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { Button } from "@/components/ui/button";
@@ -14,73 +12,53 @@ import { isUnauthorizedError } from "@/lib/authUtils";
 import { Music, Zap, Crown, ArrowLeft, Check } from "lucide-react";
 import { Link } from "wouter";
 
-const stripePublicKey = import.meta.env.TESTING_VITE_STRIPE_PUBLIC_KEY || import.meta.env.VITE_STRIPE_PUBLIC_KEY;
-if (!stripePublicKey) {
-  throw new Error('Missing required Stripe key: TESTING_VITE_STRIPE_PUBLIC_KEY or VITE_STRIPE_PUBLIC_KEY');
-}
-const stripePromise = loadStripe(stripePublicKey);
-
-const SubscribeForm = ({ selectedPlan, setupIntentId, priceId }: { selectedPlan: string, setupIntentId: string, priceId: string }) => {
-  const stripe = useStripe();
-  const elements = useElements();
+const CheckoutButton = ({ selectedPlan, priceId }: { selectedPlan: string, priceId: string }) => {
   const { toast } = useToast();
-  const [isProcessing, setIsProcessing] = useState(false);
+  const [isLoading, setIsLoading] = useState(false);
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-
-    if (!stripe || !elements) {
-      return;
-    }
-
-    setIsProcessing(true);
+  const handleCheckout = async () => {
+    setIsLoading(true);
 
     try {
-      // Confirm the setup intent to save payment method
-      const { error: setupError } = await stripe.confirmSetup({
-        elements,
-        confirmParams: {
-          return_url: `${window.location.origin}/subscribe?setup=success&setupIntentId=${setupIntentId}&priceId=${priceId}`,
-        },
+      const response = await apiRequest("POST", "/api/create-checkout-session", {
+        priceId,
+        successUrl: `${window.location.origin}/`,
+        cancelUrl: `${window.location.origin}/pricing`,
       });
-
-      if (setupError) {
-        toast({
-          title: "Payment Method Setup Failed",
-          description: setupError.message,
-          variant: "destructive",
-        });
+      
+      const data = await response.json();
+      
+      if (data.sessionUrl) {
+        // Redirect to Stripe checkout
+        window.location.href = data.sessionUrl;
+      } else {
+        throw new Error("No checkout URL received");
       }
     } catch (error) {
       toast({
-        title: "Payment Error",
-        description: "An unexpected error occurred during payment method setup.",
+        title: "Checkout Error",
+        description: "Failed to create checkout session. Please try again.",
         variant: "destructive",
       });
-    } finally {
-      setIsProcessing(false);
+      setIsLoading(false);
     }
   };
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-6">
-      <div className="bg-muted/50 rounded-lg p-4">
-        <PaymentElement />
-      </div>
-      
+    <div className="space-y-6">
       <Button 
-        type="submit" 
+        onClick={handleCheckout}
         className="w-full bg-primary hover:bg-primary/90 text-primary-foreground py-3 text-lg font-semibold"
-        disabled={!stripe || isProcessing}
-        data-testid="button-confirm-payment"
+        disabled={isLoading}
+        data-testid="button-start-checkout"
       >
-        {isProcessing ? 'Processing...' : 'Start Your Free Trial'}
+        {isLoading ? 'Creating checkout...' : 'Start Your Free Trial'}
       </Button>
       
       <p className="text-xs text-muted-foreground text-center">
         You won't be charged during your 7-day free trial. Cancel anytime.
       </p>
-    </form>
+    </div>
   );
 };
 
@@ -88,12 +66,10 @@ export default function Subscribe() {
   const { isAuthenticated, isLoading, user } = useAuth();
   const { toast } = useToast();
   const [location] = useLocation();
-  const [clientSecret, setClientSecret] = useState("");
-  const [setupIntentId, setSetupIntentId] = useState("");
-  const [priceId, setPriceId] = useState("");
   const [selectedPlan, setSelectedPlan] = useState("basic");
   const [showLoginModal, setShowLoginModal] = useState(false);
   const [showSignupModal, setShowSignupModal] = useState(false);
+  const [priceIds, setPriceIds] = useState<Record<string, string>>({});
 
   const openSignupModal = () => {
     setShowLoginModal(false);
@@ -134,86 +110,56 @@ export default function Subscribe() {
     }
   }, [location]);
 
-  // Check for setup success and create subscription
+  // Check for payment success from Stripe checkout
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    if (params.get('setup') === 'success') {
-      const setupIntentId = params.get('setupIntentId');
-      const priceId = params.get('priceId');
-      
-      if (setupIntentId && priceId) {
-        const confirmSubscription = async () => {
-          try {
-            const response = await apiRequest("POST", "/api/confirm-subscription", {
-              setupIntentId,
-              priceId
-            });
-            const data = await response.json();
-            
-            if (data.subscriptionId) {
-              toast({
-                title: "Payment Successful",
-                description: "Welcome to Frequency Shift! Your subscription is now active.",
-              });
-              // Redirect to home after showing success message
-              setTimeout(() => {
-                window.location.href = '/';
-              }, 2000);
-            }
-          } catch (error) {
-            toast({
-              title: "Subscription Error",
-              description: "Failed to create subscription. Please contact support.",
-              variant: "destructive",
-            });
-          }
-        };
-        
-        confirmSubscription();
-      }
+    if (params.get('payment') === 'success') {
+      toast({
+        title: "Payment Successful",
+        description: "Welcome to Frequency Shift! Your subscription is now active.",
+      });
+      // Redirect to home after showing success message
+      setTimeout(() => {
+        window.location.href = '/';
+      }, 2000);
+    } else if (params.get('payment') === 'cancelled') {
+      toast({
+        title: "Payment Cancelled",
+        description: "Your payment was cancelled. You can try again anytime.",
+        variant: "destructive",
+      });
     }
   }, [toast]);
 
   useEffect(() => {
-    if (!isAuthenticated || !selectedPlan) return;
+    if (!isAuthenticated) return;
 
-    // Create subscription when component mounts
-    const createSubscription = async () => {
+    const fetchPriceIds = async () => {
       try {
         // Get the actual Stripe price IDs from the backend configuration
         const priceIdResponse = await apiRequest("GET", "/api/stripe/price-ids");
         const priceIdMap = await priceIdResponse.json();
-
-        const response = await apiRequest("POST", "/api/create-subscription", { 
-          priceId: priceIdMap[selectedPlan]
-        });
-        const data = await response.json();
-        setClientSecret(data.clientSecret);
-        setSetupIntentId(data.setupIntentId);
-        setPriceId(data.priceId);
+        setPriceIds(priceIdMap);
       } catch (error) {
         if (isUnauthorizedError(error as Error)) {
           toast({
             title: "Unauthorized", 
-            description: "You are logged out. Logging in again...",
+            description: "Please log in to continue.",
             variant: "destructive",
           });
-          setTimeout(() => {
-            openLoginModal();
-          }, 500);
-          return;
+          openLoginModal();
+        } else {
+          toast({
+            title: "Error",
+            description: "Failed to load pricing information. Please try again.",
+            variant: "destructive",
+          });
         }
-        
-        toast({
-          title: "Subscription Error",
-          description: "Failed to create subscription. Please try again.",
-          variant: "destructive",
-        });
       }
     };
 
-    createSubscription();
-  }, [isAuthenticated, selectedPlan, toast]);
+    fetchPriceIds();
+  }, [isAuthenticated, toast]);
 
   const planDetails = {
     basic: {
@@ -253,24 +199,6 @@ export default function Subscribe() {
     );
   }
 
-  if (!clientSecret && isAuthenticated) {
-    return (
-      <div className="min-h-screen bg-background text-foreground">
-        <NavigationHeader />
-        <div className="container mx-auto px-4 py-8">
-          <div className="max-w-md mx-auto">
-            <Card>
-              <CardContent className="p-8 text-center">
-                <div className="animate-spin w-8 h-8 border-4 border-primary border-t-transparent rounded-full mx-auto mb-4" />
-                <h3 className="text-lg font-semibold mb-2">Setting Up Your Subscription</h3>
-                <p className="text-muted-foreground">Please wait while we prepare your payment...</p>
-              </CardContent>
-            </Card>
-          </div>
-        </div>
-      </div>
-    );
-  }
 
   return (
     <div className="min-h-screen bg-background text-foreground">
@@ -324,16 +252,14 @@ export default function Subscribe() {
           {/* Payment Form */}
           <Card>
             <CardContent className="p-8">
-              <h3 className="text-lg font-semibold mb-6">Payment Information</h3>
+              <h3 className="text-lg font-semibold mb-6">Start Your Free Trial</h3>
               
-              {clientSecret && setupIntentId && priceId ? (
-                <Elements stripe={stripePromise} options={{ clientSecret }}>
-                  <SubscribeForm selectedPlan={selectedPlan} setupIntentId={setupIntentId} priceId={priceId} />
-                </Elements>
+              {priceIds[selectedPlan] ? (
+                <CheckoutButton selectedPlan={selectedPlan} priceId={priceIds[selectedPlan]} />
               ) : (
                 <div className="text-center py-8">
                   <div className="animate-spin w-8 h-8 border-4 border-primary border-t-transparent rounded-full mx-auto mb-4" />
-                  <p className="text-muted-foreground">Loading payment form...</p>
+                  <p className="text-muted-foreground">Loading checkout...</p>
                 </div>
               )}
             </CardContent>

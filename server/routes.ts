@@ -583,6 +583,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
         mode: 'subscription',
         success_url: validSuccessUrl,
         cancel_url: validCancelUrl,
+        subscription_data: {
+          trial_period_days: 7, // 7-day free trial
+          metadata: {
+            userId: userId,
+          },
+        },
         metadata: {
           userId: userId,
         },
