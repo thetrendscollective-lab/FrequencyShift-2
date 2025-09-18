@@ -12,6 +12,8 @@ import Retuner from "@/pages/retuner";
 import Education from "@/pages/education";
 import Pricing from "@/pages/pricing";
 import Subscribe from "@/pages/subscribe";
+import Success from "@/pages/success";
+import Cancel from "@/pages/cancel";
 
 function Router() {
   const { isAuthenticated, isLoading } = useAuth();
@@ -31,6 +33,8 @@ function Router() {
       <Route path="/pricing" component={Pricing} />
       <Route path="/tuner" component={Tuner} />
       <Route path="/retuner" component={Retuner} />
+      <Route path="/success" component={Success} />
+      <Route path="/cancel" component={Cancel} />
       
       {/* Authenticated-only routes */}
       {isAuthenticated ? (
