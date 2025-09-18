@@ -213,13 +213,14 @@ export default function Pricing() {
                       </Link>
                     )
                   ) : (
-                    <Button 
-                      className={`w-full ${colors.bg} ${colors.bgHover} text-white font-semibold`}
-                      onClick={openSignupModal}
-                      data-testid={`button-signin-${plan.id}`}
-                    >
-                      Start Free Trial
-                    </Button>
+                    <Link href={`/subscribe?plan=${plan.id}`}>
+                      <Button 
+                        className={`w-full ${colors.bg} ${colors.bgHover} text-white font-semibold`}
+                        data-testid={`button-subscribe-${plan.id}`}
+                      >
+                        Start Free Trial
+                      </Button>
+                    </Link>
                   )}
                 </CardContent>
               </Card>
