@@ -773,8 +773,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
         }
       }
 
-      // Configure proper success and cancel URLs using dynamic APP_URL
-      const baseUrl = process.env.APP_URL;
+      // Configure proper success and cancel URLs with proper scheme
+      const baseUrl = APP_URL.startsWith('http') ? APP_URL : `https://${APP_URL}`;
       const validSuccessUrl = `${baseUrl}/success`;
       const validCancelUrl = `${baseUrl}/cancel`;
       
