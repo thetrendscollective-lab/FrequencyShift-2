@@ -46,10 +46,15 @@ export const audioFiles = pgTable("audio_files", {
   userId: varchar("user_id").references(() => users.id).notNull(),
   originalFilename: text("original_filename").notNull(),
   objectPath: text("object_path").notNull(),
+  processedObjectPath: text("processed_object_path"), // Path to processed audio file
   originalFrequency: integer("original_frequency").default(440),
   targetFrequency: integer("target_frequency").notNull(),
   duration: integer("duration"), // in seconds
   status: varchar("status").default("pending"), // pending, processing, completed, failed
+  processingParams: jsonb("processing_params"), // Processing configuration (Q factor, harmonics, injection gain)
+  processingError: text("processing_error"), // Error message if processing fails
+  processingStartedAt: timestamp("processing_started_at"), // When processing started
+  processedAt: timestamp("processed_at"), // When processing completed
   createdAt: timestamp("created_at").defaultNow(),
 });
 
