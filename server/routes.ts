@@ -22,8 +22,7 @@ if (!process.env.STRIPE_WEBHOOK_SECRET) {
   throw new Error('Missing required Stripe secret: STRIPE_WEBHOOK_SECRET');
 }
 if (!process.env.APP_URL) {
-  // Set default APP_URL for development
-  process.env.APP_URL = 'http://localhost:5000';
+  throw new Error('Missing required environment variable: APP_URL');
 }
 
 const stripe = new Stripe(stripeSecretKey, {
@@ -81,7 +80,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Success and cancel routes for Stripe redirects (inline HTML)
   // Register these FIRST to prevent catch-all interference
   app.get('/success', (req, res) => {
-    console.log('SUCCESS ROUTE HIT - serving inline HTML');
     res.status(200).send(`
       <!DOCTYPE html>
       <html>
@@ -115,7 +113,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   app.get('/cancel', (req, res) => {
-    console.log('CANCEL ROUTE HIT - serving inline HTML');
     res.status(200).send(`
       <!DOCTYPE html>
       <html>
@@ -678,11 +675,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const validSuccessUrl = `${baseUrl}/success`;
       const validCancelUrl = `${baseUrl}/cancel`;
       
-      console.log('🔍 STRIPE CHECKOUT DEBUG:');
-      console.log('Base URL:', baseUrl);
-      console.log('Success URL:', validSuccessUrl);
-      console.log('Cancel URL:', validCancelUrl);
-      console.log('Price ID:', priceId);
 
       // Create checkout session
       const session = await stripe.checkout.sessions.create({
@@ -708,11 +700,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
         },
       });
 
-      console.log('✅ CHECKOUT SESSION CREATED:');
-      console.log('Session ID:', session.id);
-      console.log('Session URL:', session.url);
-      console.log('Actual success_url in session:', session.success_url);
-      console.log('Actual cancel_url in session:', session.cancel_url);
 
       res.json({
         sessionId: session.id,
@@ -756,7 +743,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Enhanced Stripe webhook for subscription updates
   app.post('/api/webhooks/stripe', async (req, res) => {
     try {
-      console.log('🔔 WEBHOOK RECEIVED - Headers:', {
         'stripe-signature': req.headers['stripe-signature'] ? 'present' : 'missing',
         'content-type': req.headers['content-type'],
         'user-agent': req.headers['user-agent'],
@@ -775,7 +761,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
         process.env.STRIPE_WEBHOOK_SECRET!
       );
 
-      console.log(`✅ WEBHOOK VERIFIED - Event type: ${event.type}, ID: ${event.id}`);
 
       // Helper function to get user ID from customer
       const getUserIdFromCustomer = async (customerId: string): Promise<string | null> => {
@@ -801,8 +786,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
       switch (event.type) {
         case 'checkout.session.completed': {
           const session = event.data.object as Stripe.Checkout.Session;
-          console.log(`🎉 CHECKOUT SESSION COMPLETED: ${session.id}`);
-          console.log('Session details:', {
             mode: session.mode,
             subscription: session.subscription,
             customer: session.customer,
@@ -815,7 +798,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
               const subscription = await stripe.subscriptions.retrieve(session.subscription as string);
               const customerId = session.customer as string;
               
-              console.log('📋 Subscription details:', {
                 id: subscription.id,
                 status: subscription.status,
                 customerId: customerId,
@@ -826,13 +808,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
               });
               
               const userId = await getUserIdFromCustomer(customerId);
-              console.log(`🔍 Customer lookup result - Customer ID: ${customerId}, User ID: ${userId}`);
               
               if (!userId) {
                 console.error(`❌ CRITICAL: No userId found in customer metadata for customer ${customerId}`);
                 // Log customer metadata for debugging
                 const customer = await stripe.customers.retrieve(customerId);
-                console.log('Customer metadata:', (customer as any).metadata);
                 break;
               }
               
@@ -842,24 +822,18 @@ export async function registerRoutes(app: Express): Promise<Server> {
               }
               
               const priceId = subscription.items.data[0].price.id;
-              console.log(`💰 Price ID from subscription: ${priceId}`);
-              console.log('Current price mapping:', STRIPE_PRICE_ID_TO_TIER);
               
               const tier = getSecureTierFromPriceId(priceId);
-              console.log(`🎯 Mapped tier: ${tier}`);
               
               if (tier) {
                 // Update user's Stripe info and subscription tier
                 const updatedUser = await storage.updateUserStripeInfo(userId, customerId, subscription.id);
-                console.log(`✅ Updated user Stripe info:`, {
                   userId: updatedUser.id,
                   stripeCustomerId: updatedUser.stripeCustomerId,
                   stripeSubscriptionId: updatedUser.stripeSubscriptionId
                 });
                 
                 const tierUpdatedUser = await storage.updateSubscriptionTier(userId, tier);
-                console.log(`🎊 SUCCESS: Updated user ${userId} to ${tier} tier`);
-                console.log('Final user state:', {
                   subscriptionTier: tierUpdatedUser.subscriptionTier,
                   stripeCustomerId: tierUpdatedUser.stripeCustomerId,
                   stripeSubscriptionId: tierUpdatedUser.stripeSubscriptionId
@@ -873,14 +847,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
               console.error(`❌ ERROR processing subscription for session ${session.id}:`, error);
             }
           } else {
-            console.log(`ℹ️  Session ${session.id} is not a subscription checkout (mode: ${session.mode})`);
           }
           break;
         }
 
         case 'customer.subscription.created': {
           const subscription = event.data.object as Stripe.Subscription;
-          console.log(`Subscription created: ${subscription.id}`);
           
           const customerId = subscription.customer as string;
           const userId = await getUserIdFromCustomer(customerId);
@@ -892,7 +864,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
             if (tier) {
               await storage.updateUserStripeInfo(userId, customerId, subscription.id);
               await storage.updateSubscriptionTier(userId, tier);
-              console.log(`Created subscription for user ${userId} with ${tier} tier`);
             } else {
               console.error(`Failed to create subscription for user ${userId}: invalid price ID ${priceId}`);
             }
@@ -902,7 +873,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
         case 'customer.subscription.updated': {
           const subscription = event.data.object as Stripe.Subscription;
-          console.log(`Subscription updated: ${subscription.id}`);
           
           const customerId = subscription.customer as string;
           const userId = await getUserIdFromCustomer(customerId);
@@ -913,7 +883,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
             
             if (tier) {
               await storage.updateSubscriptionTier(userId, tier);
-              console.log(`Updated user ${userId} subscription to ${tier} tier`);
             } else {
               console.error(`Failed to update subscription for user ${userId}: invalid price ID ${priceId}`);
             }
@@ -923,21 +892,18 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
         case 'customer.subscription.deleted': {
           const subscription = event.data.object as Stripe.Subscription;
-          console.log(`Subscription cancelled: ${subscription.id}`);
           
           const customerId = subscription.customer as string;
           const userId = await getUserIdFromCustomer(customerId);
           
           if (userId) {
             await storage.updateSubscriptionTier(userId, 'free');
-            console.log(`Downgraded user ${userId} to free tier after cancellation`);
           }
           break;
         }
 
         case 'invoice.payment_succeeded': {
           const invoice = event.data.object as Stripe.Invoice;
-          console.log(`Payment succeeded for invoice: ${invoice.id}`);
           
           const subscriptionId = (invoice as any).subscription;
           if (subscriptionId && typeof subscriptionId === 'string') {
@@ -951,7 +917,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
               
               if (tier) {
                 await storage.updateSubscriptionTier(userId, tier);
-                console.log(`Confirmed ${tier} tier for user ${userId} after successful payment`);
               } else {
                 console.error(`Failed to confirm tier for user ${userId}: invalid price ID ${priceId}`);
               }
@@ -962,7 +927,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
         case 'invoice.payment_failed': {
           const invoice = event.data.object as Stripe.Invoice;
-          console.log(`Payment failed for invoice: ${invoice.id}`);
           
           // Could implement logic here to notify user of failed payment
           // For now, just log the event
@@ -973,7 +937,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
             const userId = await getUserIdFromCustomer(customerId);
             
             if (userId) {
-              console.log(`Payment failed for user ${userId} - subscription may be at risk`);
               // In production, you might want to send an email notification
             }
           }
@@ -981,7 +944,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
         }
 
         default:
-          console.log(`Unhandled event type: ${event.type}`);
       }
 
       res.json({ received: true });

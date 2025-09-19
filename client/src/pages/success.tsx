@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 export default function Success() {
   useEffect(() => {
     // Optional: You could track this success event for analytics
-    console.log("Subscription success page viewed");
+    // Analytics tracking would go here in production
   }, []);
 
   return (
