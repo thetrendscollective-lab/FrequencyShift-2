@@ -1,10 +1,6 @@
-import { useState } from "react";
+import { useState, useRef } from "react";
 import type { ReactNode } from "react";
 import Uppy from "@uppy/core";
-import { DashboardModal } from "@uppy/react";
-// CSS imports temporarily removed due to build issues
-// import "@uppy/core/dist/style.css";
-// import "@uppy/dashboard/dist/style.css";
 import AwsS3 from "@uppy/aws-s3";
 import type { UploadResult } from "@uppy/core";
 import { Button } from "@/components/ui/button";
@@ -33,7 +29,9 @@ export function ObjectUploader({
   children,
   acceptedFileTypes = ['.mp3', '.wav', '.m4a', '.aac'],
 }: ObjectUploaderProps) {
-  const [showModal, setShowModal] = useState(false);
+  const [isUploading, setIsUploading] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  
   const [uppy] = useState(() =>
     new Uppy({
       restrictions: {
@@ -41,30 +39,65 @@ export function ObjectUploader({
         maxFileSize,
         allowedFileTypes: acceptedFileTypes,
       },
-      autoProceed: false,
+      autoProceed: true,
     })
       .use(AwsS3, {
         shouldUseMultipart: false,
         getUploadParameters: onGetUploadParameters,
       })
+      .on("upload", () => {
+        setIsUploading(true);
+      })
       .on("complete", (result) => {
+        setIsUploading(false);
         onComplete?.(result);
-        setShowModal(false);
+      })
+      .on("error", (error) => {
+        setIsUploading(false);
+        console.error("Upload error:", error);
       })
   );
 
+  const handleFileSelect = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const files = event.target.files;
+    if (files && files.length > 0) {
+      Array.from(files).forEach(file => {
+        try {
+          uppy.addFile({
+            name: file.name,
+            type: file.type,
+            data: file,
+          });
+        } catch (err) {
+          console.error("Error adding file:", err);
+        }
+      });
+    }
+  };
+
+  const handleClick = () => {
+    fileInputRef.current?.click();
+  };
+
   return (
     <div>
-      <Button onClick={() => setShowModal(true)} className={buttonClassName} data-testid="button-upload">
-        {children}
-      </Button>
-
-      <DashboardModal
-        uppy={uppy}
-        open={showModal}
-        onRequestClose={() => setShowModal(false)}
-        proudlyDisplayPoweredByUppy={false}
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept={acceptedFileTypes.join(',')}
+        onChange={handleFileSelect}
+        style={{ display: 'none' }}
+        multiple={maxNumberOfFiles > 1}
+        data-testid="input-file-hidden"
       />
+      <Button 
+        onClick={handleClick} 
+        className={buttonClassName} 
+        data-testid="button-upload"
+        disabled={isUploading}
+      >
+        {isUploading ? 'Uploading...' : children}
+      </Button>
     </div>
   );
 }
