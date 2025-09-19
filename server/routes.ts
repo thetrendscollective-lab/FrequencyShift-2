@@ -337,7 +337,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         free: 0,
         basic: 5,
         pro: 50,
-        studio: Infinity,
+        studio: 999999, // Unlimited (very high number instead of Infinity to avoid JSON serialization issues)
       };
 
       const limit = limits[user?.subscriptionTier as keyof typeof limits] || 0;
@@ -432,7 +432,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         free: 0,
         basic: 5,
         pro: 50,
-        studio: Infinity,
+        studio: 999999, // Unlimited (very high number instead of Infinity to avoid JSON serialization issues)
       };
 
       const limit = limits[user?.subscriptionTier as keyof typeof limits] || 0;

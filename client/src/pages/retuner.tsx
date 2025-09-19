@@ -192,7 +192,8 @@ export default function Retuner() {
 
   const availableTargetFrequencies = getAvailableTargetFrequencies();
   const usageData = usage as any;
-  const usagePercentage = usageData ? Math.min((usageData.retunesUsed / Math.max(usageData.retunesLimit, 1)) * 100, 100) : 0;
+  const isUnlimited = usageData ? usageData.retunesLimit >= 999999 : false;
+  const usagePercentage = usageData && !isUnlimited ? Math.min((usageData.retunesUsed / Math.max(usageData.retunesLimit, 1)) * 100, 100) : 0;
   const canUpload = usageData ? usageData.retunesUsed < usageData.retunesLimit : false;
 
   if (isLoading) {
@@ -225,7 +226,7 @@ export default function Retuner() {
                       {tierInfo.name} Plan
                     </Badge>
                     <span className="text-sm text-muted-foreground">
-                      {usageData.retunesUsed} / {usageData.retunesLimit === Infinity ? '∞' : usageData.retunesLimit} retunes used this month
+                      {usageData.retunesUsed} / {isUnlimited ? '∞' : usageData.retunesLimit} retunes used this month
                     </span>
                   </div>
                   <Link href="/pricing">
@@ -235,7 +236,7 @@ export default function Retuner() {
                     </Button>
                   </Link>
                 </div>
-                {usageData.retunesLimit !== Infinity && (
+                {!isUnlimited && (
                   <Progress value={usagePercentage} className="h-3" />
                 )}
               </CardContent>
