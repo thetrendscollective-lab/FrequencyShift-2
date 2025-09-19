@@ -24,6 +24,18 @@ const CheckoutButton = ({ selectedPlan, priceId }: { selectedPlan: string, price
         priceId,
       });
       
+      // Handle different response statuses
+      if (response.status === 401) {
+        toast({
+          title: "Session Expired",
+          description: "Please log in again to continue with checkout.",
+          variant: "destructive",
+        });
+        // Force page refresh to clear stale auth state
+        setTimeout(() => window.location.reload(), 1500);
+        return;
+      }
+      
       const data = await response.json();
       
       if (data.sessionUrl) {
@@ -33,6 +45,7 @@ const CheckoutButton = ({ selectedPlan, priceId }: { selectedPlan: string, price
         throw new Error("No checkout URL received");
       }
     } catch (error) {
+      console.error('Checkout error:', error);
       toast({
         title: "Checkout Error",
         description: "Failed to create checkout session. Please try again.",
