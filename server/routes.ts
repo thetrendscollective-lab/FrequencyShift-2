@@ -25,7 +25,7 @@ if (!process.env.STRIPE_WEBHOOK_SECRET) {
 const APP_URL = process.env.APP_URL || 'http://localhost:5000';
 
 const stripe = new Stripe(stripeSecretKey, {
-  apiVersion: "2024-11-07",
+  apiVersion: "2025-08-27.basil",
 });
 
 // SECURITY: Production-safe price ID to tier mapping
