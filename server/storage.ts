@@ -32,6 +32,7 @@ export interface IStorage {
   getAudioFile(id: string): Promise<AudioFile | undefined>;
   getUserAudioFiles(userId: string): Promise<AudioFile[]>;
   updateAudioFileStatus(id: string, status: string): Promise<AudioFile>;
+  updateAudioFile(id: string, updates: Partial<AudioFile>): Promise<AudioFile>;
 
   // Usage tracking operations
   getOrCreateUsageTracking(userId: string, action: string, month: number, year: number): Promise<UsageTracking>;
@@ -111,6 +112,15 @@ export class DatabaseStorage implements IStorage {
     const [file] = await db
       .update(audioFiles)
       .set({ status })
+      .where(eq(audioFiles.id, id))
+      .returning();
+    return file;
+  }
+
+  async updateAudioFile(id: string, updates: Partial<AudioFile>): Promise<AudioFile> {
+    const [file] = await db
+      .update(audioFiles)
+      .set(updates)
       .where(eq(audioFiles.id, id))
       .returning();
     return file;
