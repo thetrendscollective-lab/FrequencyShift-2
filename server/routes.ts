@@ -27,7 +27,7 @@ if (!process.env.APP_URL) {
 }
 
 const stripe = new Stripe(stripeSecretKey, {
-  apiVersion: "2025-08-27.basil",
+  apiVersion: "2024-11-07",
 });
 
 // SECURITY: Production-safe price ID to tier mapping
@@ -469,6 +469,41 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // DEBUG: Price ID mapping endpoint for troubleshooting (ADMIN ONLY)
+  app.get('/api/debug/stripe-config', isAuthenticated, async (req, res) => {
+    try {
+      const user = req.user as User;
+      
+      // SECURITY: Only allow access for admin users
+      if (user.role !== 'admin') {
+        return res.status(403).json({ error: 'Admin access required' });
+      }
+      
+      const config = {
+        priceIds: {
+          basic: process.env.STRIPE_BASIC_PRICE_ID,
+          pro: process.env.STRIPE_PRO_PRICE_ID,
+          studio: process.env.STRIPE_STUDIO_PRICE_ID,
+        },
+        mapping: STRIPE_PRICE_ID_TO_TIER,
+        allowedPriceIds: Array.from(ALLOWED_PRICE_IDS),
+        webhookSecretConfigured: !!process.env.STRIPE_WEBHOOK_SECRET,
+        stripeKeyConfigured: !!(process.env.STRIPE_SECRET_KEY || process.env.TESTING_STRIPE_SECRET_KEY),
+        currentUser: {
+          id: user.id,
+          subscriptionTier: user.subscriptionTier,
+          stripeCustomerId: user.stripeCustomerId,
+          stripeSubscriptionId: user.stripeSubscriptionId,
+        }
+      };
+      
+      res.json(config);
+    } catch (error) {
+      console.error("Error fetching debug config:", error);
+      res.status(500).json({ error: "Failed to fetch debug config" });
+    }
+  });
+
   // Subscription routes
   app.post('/api/create-subscription', isAuthenticated, async (req, res) => {
     try {
@@ -638,8 +673,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
         }
       }
 
-      // Configure proper success and cancel URLs - force production URL
-      const baseUrl = 'https://frequency-shift-2-thetrendscollec.replit.app';
+      // Configure proper success and cancel URLs using dynamic APP_URL
+      const baseUrl = process.env.APP_URL;
       const validSuccessUrl = `${baseUrl}/success`;
       const validCancelUrl = `${baseUrl}/cancel`;
       
@@ -721,14 +756,26 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Enhanced Stripe webhook for subscription updates
   app.post('/api/webhooks/stripe', async (req, res) => {
     try {
+      console.log('🔔 WEBHOOK RECEIVED - Headers:', {
+        'stripe-signature': req.headers['stripe-signature'] ? 'present' : 'missing',
+        'content-type': req.headers['content-type'],
+        'user-agent': req.headers['user-agent'],
+        bodySize: req.body ? req.body.length : 0
+      });
+
       const sig = req.headers['stripe-signature'] as string;
+      if (!sig) {
+        console.error('❌ Missing Stripe signature in webhook');
+        return res.status(400).json({ error: "Missing Stripe signature" });
+      }
+
       const event = stripe.webhooks.constructEvent(
         req.body,
         sig,
         process.env.STRIPE_WEBHOOK_SECRET!
       );
 
-      console.log(`Received Stripe webhook: ${event.type}`);
+      console.log(`✅ WEBHOOK VERIFIED - Event type: ${event.type}, ID: ${event.id}`);
 
       // Helper function to get user ID from customer
       const getUserIdFromCustomer = async (customerId: string): Promise<string | null> => {
@@ -754,25 +801,79 @@ export async function registerRoutes(app: Express): Promise<Server> {
       switch (event.type) {
         case 'checkout.session.completed': {
           const session = event.data.object as Stripe.Checkout.Session;
-          console.log(`Checkout session completed: ${session.id}`);
+          console.log(`🎉 CHECKOUT SESSION COMPLETED: ${session.id}`);
+          console.log('Session details:', {
+            mode: session.mode,
+            subscription: session.subscription,
+            customer: session.customer,
+            paymentStatus: session.payment_status,
+            status: session.status
+          });
           
           if (session.mode === 'subscription' && session.subscription) {
-            const subscription = await stripe.subscriptions.retrieve(session.subscription as string);
-            const customerId = session.customer as string;
-            const userId = await getUserIdFromCustomer(customerId);
-            
-            if (userId && subscription.items.data.length > 0) {
+            try {
+              const subscription = await stripe.subscriptions.retrieve(session.subscription as string);
+              const customerId = session.customer as string;
+              
+              console.log('📋 Subscription details:', {
+                id: subscription.id,
+                status: subscription.status,
+                customerId: customerId,
+                items: subscription.items.data.map(item => ({
+                  priceId: item.price.id,
+                  productId: item.price.product
+                }))
+              });
+              
+              const userId = await getUserIdFromCustomer(customerId);
+              console.log(`🔍 Customer lookup result - Customer ID: ${customerId}, User ID: ${userId}`);
+              
+              if (!userId) {
+                console.error(`❌ CRITICAL: No userId found in customer metadata for customer ${customerId}`);
+                // Log customer metadata for debugging
+                const customer = await stripe.customers.retrieve(customerId);
+                console.log('Customer metadata:', (customer as any).metadata);
+                break;
+              }
+              
+              if (subscription.items.data.length === 0) {
+                console.error(`❌ CRITICAL: No subscription items found for subscription ${subscription.id}`);
+                break;
+              }
+              
               const priceId = subscription.items.data[0].price.id;
+              console.log(`💰 Price ID from subscription: ${priceId}`);
+              console.log('Current price mapping:', STRIPE_PRICE_ID_TO_TIER);
+              
               const tier = getSecureTierFromPriceId(priceId);
+              console.log(`🎯 Mapped tier: ${tier}`);
               
               if (tier) {
-                await storage.updateUserStripeInfo(userId, customerId, subscription.id);
-                await storage.updateSubscriptionTier(userId, tier);
-                console.log(`Updated user ${userId} to ${tier} tier`);
+                // Update user's Stripe info and subscription tier
+                const updatedUser = await storage.updateUserStripeInfo(userId, customerId, subscription.id);
+                console.log(`✅ Updated user Stripe info:`, {
+                  userId: updatedUser.id,
+                  stripeCustomerId: updatedUser.stripeCustomerId,
+                  stripeSubscriptionId: updatedUser.stripeSubscriptionId
+                });
+                
+                const tierUpdatedUser = await storage.updateSubscriptionTier(userId, tier);
+                console.log(`🎊 SUCCESS: Updated user ${userId} to ${tier} tier`);
+                console.log('Final user state:', {
+                  subscriptionTier: tierUpdatedUser.subscriptionTier,
+                  stripeCustomerId: tierUpdatedUser.stripeCustomerId,
+                  stripeSubscriptionId: tierUpdatedUser.stripeSubscriptionId
+                });
               } else {
-                console.error(`Failed to update user ${userId}: invalid price ID ${priceId}`);
+                console.error(`❌ FAILED: Cannot map price ID ${priceId} to tier`);
+                console.error('Available price IDs:', Object.keys(STRIPE_PRICE_ID_TO_TIER));
+                console.error('This means the webhook received a price ID that is not in our mapping!');
               }
+            } catch (error) {
+              console.error(`❌ ERROR processing subscription for session ${session.id}:`, error);
             }
+          } else {
+            console.log(`ℹ️  Session ${session.id} is not a subscription checkout (mode: ${session.mode})`);
           }
           break;
         }
