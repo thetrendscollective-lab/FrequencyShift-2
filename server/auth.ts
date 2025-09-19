@@ -46,20 +46,21 @@ export async function setupAuth(app: Express) {
   app.use(getSession());
   
   // Simple session serialization for user ID only
-  app.use((req, res, next) => {
+  app.use(async (req, res, next) => {
     // Add session-based user restoration
     if (req.session && (req.session as any).userId && !req.user) {
-      storage.getUser((req.session as any).userId)
-        .then(user => {
-          if (user) {
-            req.user = user;
-          }
-          next();
-        })
-        .catch(() => next());
-    } else {
-      next();
+      try {
+        const user = await storage.getUser((req.session as any).userId);
+        if (user) {
+          req.user = user;
+        }
+      } catch (error) {
+        console.error("Session restoration error:", error);
+        // Clear invalid session
+        req.session.destroy(() => {});
+      }
     }
+    next();
   });
 }
 
