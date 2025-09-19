@@ -368,32 +368,54 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.post("/api/audio/process", isAuthenticated, async (req, res) => {
     try {
-      const { audioFileId } = req.body;
+      const { audioFileId, processingParams } = req.body;
       const userId = (req.user as User).id;
+
+      if (!audioFileId) {
+        return res.status(400).json({ error: "audioFileId is required" });
+      }
 
       const audioFile = await storage.getAudioFile(audioFileId);
       if (!audioFile || audioFile.userId !== userId) {
         return res.status(404).json({ error: "Audio file not found" });
       }
 
-      // Update status to processing
-      await storage.updateAudioFileStatus(audioFileId, "processing");
+      if (audioFile.status === "processing") {
+        return res.status(409).json({ error: "Audio file is already being processed" });
+      }
 
-      // In a real implementation, this would:
-      // 1. Download the file from object storage
-      // 2. Process it using audio libraries
-      // 3. Upload the processed version
-      // 4. Update the status to completed
+      if (audioFile.status === "completed") {
+        return res.status(409).json({ error: "Audio file has already been processed" });
+      }
 
-      // For now, simulate processing
-      setTimeout(async () => {
-        await storage.updateAudioFileStatus(audioFileId, "completed");
-      }, 5000);
+      // Update audio file with processing parameters
+      const params = {
+        maxHarmonics: processingParams?.maxHarmonics || 8,
+        qFactor: processingParams?.qFactor || 80,
+        injectionGain: processingParams?.injectionGain || 0.08,
+        ...processingParams
+      };
 
-      res.json({ status: "processing_started" });
+      await storage.updateAudioFile(audioFileId, {
+        processingParams: params
+      });
+
+      // Start real audio processing job in background
+      console.log(`🎵 Starting audio processing job for file: ${audioFileId}`);
+      
+      // Don't await this - let it run in background
+      AudioProcessor.startProcessingJob(audioFileId).catch(error => {
+        console.error(`Failed to process audio file ${audioFileId}:`, error);
+      });
+
+      res.json({ 
+        status: "processing_started",
+        audioFileId,
+        processingParams: params
+      });
     } catch (error) {
-      console.error("Error processing audio:", error);
-      res.status(500).json({ error: "Failed to process audio" });
+      console.error("Error starting audio processing:", error);
+      res.status(500).json({ error: "Failed to start audio processing" });
     }
   });
 
@@ -406,10 +428,92 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(404).json({ error: "Audio file not found" });
       }
 
-      res.json({ status: audioFile.status });
+      // Get detailed processing status using AudioProcessor
+      const processingStatus = await AudioProcessor.getProcessingStatus(req.params.id);
+
+      res.json({
+        audioFileId: audioFile.id,
+        status: audioFile.status,
+        originalFilename: audioFile.originalFilename,
+        originalFrequency: audioFile.originalFrequency,
+        targetFrequency: audioFile.targetFrequency,
+        duration: audioFile.duration,
+        processingParams: audioFile.processingParams,
+        processingError: audioFile.processingError,
+        processingStartedAt: audioFile.processingStartedAt,
+        processedAt: audioFile.processedAt,
+        processedObjectPath: audioFile.processedObjectPath,
+        canDownload: audioFile.status === "completed" && audioFile.processedObjectPath,
+        ...processingStatus
+      });
     } catch (error) {
       console.error("Error fetching audio status:", error);
       res.status(500).json({ error: "Failed to fetch audio status" });
+    }
+  });
+
+  app.get("/api/audio/download/:id", isAuthenticated, async (req, res) => {
+    try {
+      const audioFile = await storage.getAudioFile(req.params.id);
+      const userId = (req.user as User).id;
+
+      if (!audioFile || audioFile.userId !== userId) {
+        return res.status(404).json({ error: "Audio file not found" });
+      }
+
+      if (audioFile.status !== "completed") {
+        return res.status(400).json({ 
+          error: "Audio file is not ready for download", 
+          status: audioFile.status 
+        });
+      }
+
+      if (!audioFile.processedObjectPath) {
+        return res.status(404).json({ error: "Processed file not found" });
+      }
+
+      // Generate download filename with frequency info
+      const originalName = audioFile.originalFilename || "audio";
+      const baseName = originalName.replace(/\.[^/.]+$/, ""); // Remove extension
+      const extension = originalName.includes('.') ? originalName.split('.').pop() : 'wav';
+      const downloadFilename = `${baseName}_${audioFile.targetFrequency}Hz.${extension}`;
+
+      try {
+        // Use object storage service to serve the file
+        const objectStorageService = new ObjectStorageService();
+        const objectFile = await objectStorageService.getObjectEntityFile(audioFile.processedObjectPath);
+        
+        // Verify user can access this processed file
+        const canAccess = await objectStorageService.canAccessObjectEntity({
+          objectFile,
+          userId: userId,
+          requestedPermission: ObjectPermission.READ,
+        });
+
+        if (!canAccess) {
+          return res.status(403).json({ error: "Access denied to processed file" });
+        }
+
+        // Set appropriate headers for audio download
+        res.setHeader('Content-Type', 'audio/wav');
+        res.setHeader('Content-Disposition', `attachment; filename="${downloadFilename}"`);
+        res.setHeader('Cache-Control', 'no-cache');
+
+        // Stream the processed audio file
+        console.log(`📦 Serving processed audio: ${downloadFilename} for user ${userId}`);
+        objectStorageService.downloadObject(objectFile, res);
+
+      } catch (storageError) {
+        console.error("Error accessing processed file:", storageError);
+        if (storageError instanceof ObjectNotFoundError) {
+          return res.status(404).json({ error: "Processed file not found in storage" });
+        }
+        return res.status(500).json({ error: "Failed to access processed file" });
+      }
+
+    } catch (error) {
+      console.error("Error downloading processed audio:", error);
+      res.status(500).json({ error: "Failed to download processed audio" });
     }
   });
 
