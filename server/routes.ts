@@ -21,9 +21,8 @@ if (!stripeSecretKey) {
 if (!process.env.STRIPE_WEBHOOK_SECRET) {
   throw new Error('Missing required Stripe secret: STRIPE_WEBHOOK_SECRET');
 }
-if (!process.env.APP_URL) {
-  throw new Error('Missing required environment variable: APP_URL');
-}
+// Use localhost for development if APP_URL not set
+const APP_URL = process.env.APP_URL || 'http://localhost:5000';
 
 const stripe = new Stripe(stripeSecretKey, {
   apiVersion: "2024-11-07",
@@ -743,6 +742,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Enhanced Stripe webhook for subscription updates
   app.post('/api/webhooks/stripe', async (req, res) => {
     try {
+      console.log('🔔 Webhook received:', {
         'stripe-signature': req.headers['stripe-signature'] ? 'present' : 'missing',
         'content-type': req.headers['content-type'],
         'user-agent': req.headers['user-agent'],
@@ -786,6 +786,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       switch (event.type) {
         case 'checkout.session.completed': {
           const session = event.data.object as Stripe.Checkout.Session;
+          console.log('🔔 Processing checkout.session.completed:', {
             mode: session.mode,
             subscription: session.subscription,
             customer: session.customer,
@@ -798,6 +799,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
               const subscription = await stripe.subscriptions.retrieve(session.subscription as string);
               const customerId = session.customer as string;
               
+              console.log('📋 Subscription details:', {
                 id: subscription.id,
                 status: subscription.status,
                 customerId: customerId,
@@ -811,8 +813,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
               
               if (!userId) {
                 console.error(`❌ CRITICAL: No userId found in customer metadata for customer ${customerId}`);
-                // Log customer metadata for debugging
                 const customer = await stripe.customers.retrieve(customerId);
+                console.error('Customer metadata:', (customer as any).metadata);
                 break;
               }
               
@@ -828,12 +830,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
               if (tier) {
                 // Update user's Stripe info and subscription tier
                 const updatedUser = await storage.updateUserStripeInfo(userId, customerId, subscription.id);
+                console.log('✅ Updated user Stripe info:', {
                   userId: updatedUser.id,
                   stripeCustomerId: updatedUser.stripeCustomerId,
                   stripeSubscriptionId: updatedUser.stripeSubscriptionId
                 });
                 
                 const tierUpdatedUser = await storage.updateSubscriptionTier(userId, tier);
+                console.log('🎉 Successfully updated subscription tier:', {
                   subscriptionTier: tierUpdatedUser.subscriptionTier,
                   stripeCustomerId: tierUpdatedUser.stripeCustomerId,
                   stripeSubscriptionId: tierUpdatedUser.stripeSubscriptionId
@@ -847,6 +851,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
               console.error(`❌ ERROR processing subscription for session ${session.id}:`, error);
             }
           } else {
+            console.log('ℹ️  Skipping non-subscription checkout session');
           }
           break;
         }
