@@ -38,6 +38,7 @@ export default function Retuner() {
   const [selectedFrequency, setSelectedFrequency] = useState(432);
   const [uploadedFile, setUploadedFile] = useState<string | null>(null);
   const [processingAudioId, setProcessingAudioId] = useState<string | null>(null);
+  const [completedAudioFileId, setCompletedAudioFileId] = useState<string | null>(null);
   const [showLoginModal, setShowLoginModal] = useState(false);
   const [showSignupModal, setShowSignupModal] = useState(false);
 
@@ -66,8 +67,10 @@ export default function Retuner() {
   // Stop polling when processing is complete
   useEffect(() => {
     if ((processingStatus as any)?.status === "completed" || (processingStatus as any)?.status === "failed") {
+      const currentProcessingId = processingAudioId;
       setProcessingAudioId(null);
       if ((processingStatus as any)?.status === "completed") {
+        setCompletedAudioFileId(currentProcessingId);
         toast({
           title: "Processing Complete",
           description: "Your audio has been successfully retuned!",
@@ -81,7 +84,7 @@ export default function Retuner() {
       }
       queryClient.invalidateQueries({ queryKey: ["/api/usage"] });
     }
-  }, [processingStatus, toast]);
+  }, [processingStatus, toast, processingAudioId]);
 
   const uploadMutation = useMutation({
     mutationFn: async ({ filename, objectPath }: { filename: string; objectPath: string }) => {
@@ -156,6 +159,61 @@ export default function Retuner() {
 
   const handleProcessAudio = (audioFileId: string) => {
     processMutation.mutate(audioFileId);
+  };
+
+  const handleDownload = async () => {
+    if (!completedAudioFileId) {
+      toast({
+        title: "Download Error",
+        description: "No processed file available for download.",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    try {
+      const response = await fetch(`/api/audio/download/${completedAudioFileId}`, {
+        method: 'GET',
+        credentials: 'include',
+      });
+
+      if (!response.ok) {
+        throw new Error(`Download failed: ${response.status} ${response.statusText}`);
+      }
+
+      // Get the filename from content-disposition header if available
+      const contentDisposition = response.headers.get('content-disposition');
+      let filename = `retuned_${selectedFrequency}Hz.wav`;
+      if (contentDisposition) {
+        const filenameMatch = contentDisposition.match(/filename="([^"]+)"/);
+        if (filenameMatch) {
+          filename = filenameMatch[1];
+        }
+      }
+
+      // Create download
+      const blob = await response.blob();
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = filename;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+
+      toast({
+        title: "Download Started",
+        description: "Your retuned song is downloading now.",
+      });
+    } catch (error) {
+      console.error('Download error:', error);
+      toast({
+        title: "Download Failed",
+        description: error instanceof Error ? error.message : "Failed to download the processed audio file.",
+        variant: "destructive",
+      });
+    }
   };
 
   const getTierInfo = (tier: string) => {
@@ -427,14 +485,19 @@ export default function Retuner() {
                 {uploadedFile && !processingAudioId && (
                   <div className="text-center">
                     <Button 
-                      className="bg-primary hover:bg-primary/90 text-primary-foreground px-8 py-4 text-lg font-semibold"
+                      onClick={handleDownload}
+                      disabled={!completedAudioFileId}
+                      className="bg-primary hover:bg-primary/90 text-primary-foreground px-8 py-4 text-lg font-semibold disabled:opacity-50 disabled:cursor-not-allowed"
                       data-testid="button-download-retuned"
                     >
                       <Download className="w-5 h-5 mr-2" />
-                      Download Retuned Song
+                      {completedAudioFileId ? 'Download Retuned Song' : 'Processing...'}
                     </Button>
                     <p className="text-sm text-muted-foreground mt-4">
-                      Your retuned song is ready for download in high quality.
+                      {completedAudioFileId 
+                        ? "Your retuned song is ready for download in high quality."
+                        : "Your song is being processed. The download button will be enabled when complete."
+                      }
                     </p>
                   </div>
                 )}

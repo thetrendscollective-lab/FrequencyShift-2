@@ -6,6 +6,8 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Link } from "wouter";
+import { useToast } from "@/hooks/use-toast";
+import { apiRequest } from "@/lib/queryClient";
 import { 
   Music, 
   Zap, 
@@ -20,8 +22,10 @@ import {
 
 export default function Pricing() {
   const { isAuthenticated, user } = useAuth();
+  const { toast } = useToast();
   const [showLoginModal, setShowLoginModal] = useState(false);
   const [showSignupModal, setShowSignupModal] = useState(false);
+  const [isLoadingPortal, setIsLoadingPortal] = useState(false);
 
   const openSignupModal = () => {
     setShowLoginModal(false);
@@ -36,6 +40,41 @@ export default function Pricing() {
   const closeModals = () => {
     setShowLoginModal(false);
     setShowSignupModal(false);
+  };
+
+  const handleManageSubscription = async () => {
+    if (!isAuthenticated || !user) {
+      toast({
+        title: "Authentication Required",
+        description: "Please sign in to manage your subscription.",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    setIsLoadingPortal(true);
+    try {
+      const response = await apiRequest("POST", "/api/create-portal-session", {
+        returnUrl: `${window.location.origin}/pricing`
+      });
+      const data = await response.json();
+      
+      if (data.portalUrl) {
+        // Redirect to Stripe customer portal
+        window.location.href = data.portalUrl;
+      } else {
+        throw new Error("No portal URL received");
+      }
+    } catch (error) {
+      console.error("Portal session error:", error);
+      toast({
+        title: "Error",
+        description: "Failed to open subscription management. Please try again.",
+        variant: "destructive",
+      });
+    } finally {
+      setIsLoadingPortal(false);
+    }
   };
 
   const plans = [
@@ -194,13 +233,13 @@ export default function Pricing() {
                   {isAuthenticated ? (
                     isCurrentPlan ? (
                       <Button 
-                        className="w-full" 
-                        variant="outline"
-                        disabled
-                        data-testid={`button-current-plan-${plan.id}`}
+                        onClick={handleManageSubscription}
+                        disabled={isLoadingPortal}
+                        className="w-full bg-primary hover:bg-primary/90 text-primary-foreground font-semibold"
+                        data-testid={`button-manage-subscription-${plan.id}`}
                       >
                         <Settings className="w-4 h-4 mr-2" />
-                        Current Plan
+                        {isLoadingPortal ? "Opening..." : "Manage Subscription"}
                       </Button>
                     ) : (
                       <Link href={`/subscribe?plan=${plan.id}`}>

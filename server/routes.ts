@@ -56,22 +56,22 @@ const getTierFromPriceId = (priceId: string): string | null => {
 
 // SECURITY: Helper function to validate return URLs using server-side APP_URL
 const validateReturnUrl = (url: string): string => {
-  if (!url) return process.env.APP_URL!;
+  if (!url) return APP_URL;
   
   try {
     const parsedUrl = new URL(url);
-    const appUrl = new URL(process.env.APP_URL!);
+    const appUrl = new URL(APP_URL);
     
     // Only allow URLs from the same origin as our configured APP_URL
     if (parsedUrl.origin === appUrl.origin) {
       return url;
     } else {
       console.warn(`Rejected redirect URL from different origin: ${parsedUrl.origin} vs expected ${appUrl.origin}`);
-      return process.env.APP_URL!;
+      return APP_URL;
     }
   } catch (error) {
     console.warn(`Invalid URL provided, using APP_URL fallback: ${error}`);
-    return process.env.APP_URL!;
+    return APP_URL;
   }
 };
 

@@ -14,6 +14,9 @@ import Pricing from "@/pages/pricing";
 import Subscribe from "@/pages/subscribe";
 import Success from "@/pages/success";
 import Cancel from "@/pages/cancel";
+import Login from "@/pages/login";
+import Signup from "@/pages/signup";
+import Account from "@/pages/account";
 
 function Router() {
   const { isAuthenticated, isLoading } = useAuth();
@@ -35,20 +38,22 @@ function Router() {
       <Route path="/retuner" component={Retuner} />
       <Route path="/success" component={Success} />
       <Route path="/cancel" component={Cancel} />
+      <Route path="/login" component={Login} />
+      <Route path="/signup" component={Signup} />
+      <Route path="/account" component={Account} />
       
       {/* Authenticated-only routes */}
-      {isAuthenticated ? (
-        <>
-          <Route path="/" component={Home} />
-          <Route path="/subscribe" component={Subscribe} />
-          <Route component={NotFound} />
-        </>
-      ) : (
-        <>
-          <Route path="/" component={Landing} />
-          <Route component={Landing} />
-        </>
+      {isAuthenticated && (
+        <Route path="/subscribe" component={Subscribe} />
       )}
+      
+      {/* Root route based on authentication */}
+      <Route path="/">
+        {() => (isAuthenticated ? <Home /> : <Landing />)}
+      </Route>
+      
+      {/* 404 fallback - must be last */}
+      <Route component={NotFound} />
     </Switch>
   );
 }

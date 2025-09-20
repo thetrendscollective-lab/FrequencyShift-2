@@ -206,7 +206,9 @@ export class AudioProcessor {
       // Extract processing parameters
       const params = audioFile.processingParams as any || {};
       const removeFrequency = audioFile.originalFrequency || 440;
-      const injectFrequency = audioFile.targetFrequency !== removeFrequency ? audioFile.targetFrequency : undefined;
+      // DISABLED: Frequency injection creates pure tones (beeping sounds) instead of music
+      // TODO: Implement proper pitch-shifting of removed components for better results
+      const injectFrequency = undefined; // Disable injection to prevent beeping sounds
       const maxHarmonics = params.maxHarmonics || 8;
       const qFactor = params.qFactor || 80;
       const injectionGain = params.injectionGain || 0.08;
