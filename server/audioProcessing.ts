@@ -206,7 +206,16 @@ export class AudioProcessor {
       const objectStorage = new ObjectStorageService();
       
       try {
-        const file = await objectStorage.getObjectEntityFile(audioFile.objectPath);
+        // Handle both URL formats: full Google Cloud Storage URLs and /objects/ paths
+        let file;
+        if (audioFile.objectPath.startsWith('https://storage.googleapis.com/')) {
+          // Handle full Google Cloud Storage URL
+          file = await objectStorage.getFileFromStorageUrl(audioFile.objectPath);
+        } else {
+          // Handle /objects/ path format
+          file = await objectStorage.getObjectEntityFile(audioFile.objectPath);
+        }
+        
         await objectStorage.downloadObjectToFile(file, inputPath);
         console.log(`✅ Audio file downloaded to: ${inputPath}`);
       } catch (downloadError) {

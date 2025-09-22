@@ -118,6 +118,44 @@ export class ObjectStorageService {
   }
 
   /**
+   * Get File object from full Google Cloud Storage URL
+   */
+  async getFileFromStorageUrl(storageUrl: string): Promise<File> {
+    try {
+      // Parse the Google Cloud Storage URL
+      // Format: https://storage.googleapis.com/bucket-name/path/to/file
+      const url = new URL(storageUrl);
+      if (url.hostname !== 'storage.googleapis.com') {
+        throw new Error(`Invalid Google Cloud Storage URL: ${storageUrl}`);
+      }
+
+      const pathParts = url.pathname.slice(1).split('/'); // Remove leading '/' and split
+      if (pathParts.length < 2) {
+        throw new Error(`Invalid Google Cloud Storage path: ${url.pathname}`);
+      }
+
+      const bucketName = pathParts[0];
+      const objectName = pathParts.slice(1).join('/');
+
+      console.log(`Parsed storage URL: bucket=${bucketName}, object=${objectName}`);
+
+      const bucket = objectStorageClient.bucket(bucketName);
+      const objectFile = bucket.file(objectName);
+      
+      // Check if file exists
+      const [exists] = await objectFile.exists();
+      if (!exists) {
+        throw new ObjectNotFoundError();
+      }
+
+      return objectFile;
+    } catch (error) {
+      console.error('Error parsing storage URL:', error);
+      throw error instanceof ObjectNotFoundError ? error : new ObjectNotFoundError();
+    }
+  }
+
+  /**
    * Download file from object storage to local filesystem
    */
   async downloadObjectToFile(file: File, localPath: string): Promise<void> {
