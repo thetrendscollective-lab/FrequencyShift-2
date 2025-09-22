@@ -200,8 +200,18 @@ export class AudioProcessor {
       const inputPath = path.join(this.TEMP_DIR, `input_${audioFileId}.wav`);
       const outputPath = path.join(this.TEMP_DIR, `output_${audioFileId}.wav`);
 
-      // Download original file (this would need to be implemented based on your storage system)
-      // For now, assuming the file is already accessible
+      // Download original file from object storage
+      console.log(`📥 Downloading audio file from object storage...`);
+      const { ObjectStorageService } = await import('./objectStorage');
+      const objectStorage = new ObjectStorageService();
+      
+      try {
+        const file = await objectStorage.getObjectEntityFile(audioFile.objectPath);
+        await objectStorage.downloadObjectToFile(file, inputPath);
+        console.log(`✅ Audio file downloaded to: ${inputPath}`);
+      } catch (downloadError) {
+        throw new Error(`Failed to download audio file: ${downloadError instanceof Error ? downloadError.message : 'Unknown download error'}`);
+      }
       
       // Extract processing parameters
       const params = audioFile.processingParams as any || {};

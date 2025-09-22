@@ -117,6 +117,51 @@ export class ObjectStorageService {
     }
   }
 
+  /**
+   * Download file from object storage to local filesystem
+   */
+  async downloadObjectToFile(file: File, localPath: string): Promise<void> {
+    const fs = await import('fs/promises');
+    const path = await import('path');
+    
+    try {
+      // Ensure directory exists
+      await fs.mkdir(path.dirname(localPath), { recursive: true });
+      
+      console.log(`Downloading file to: ${localPath}`);
+      
+      // Create read stream from object storage
+      const readStream = file.createReadStream();
+      
+      // Create write stream to local file
+      const writeStream = require('fs').createWriteStream(localPath);
+      
+      // Return a promise that resolves when download completes
+      return new Promise<void>((resolve, reject) => {
+        readStream.on('error', (err: Error) => {
+          console.error('Read stream error:', err);
+          reject(new Error(`Failed to read from object storage: ${err.message}`));
+        });
+        
+        writeStream.on('error', (err: Error) => {
+          console.error('Write stream error:', err);
+          reject(new Error(`Failed to write to local file: ${err.message}`));
+        });
+        
+        writeStream.on('finish', () => {
+          console.log(`✅ File downloaded successfully: ${localPath}`);
+          resolve();
+        });
+        
+        // Pipe the read stream to write stream
+        readStream.pipe(writeStream);
+      });
+    } catch (error) {
+      console.error('Error downloading file to local storage:', error);
+      throw new Error(`Failed to download file: ${error instanceof Error ? error.message : 'Unknown error'}`);
+    }
+  }
+
   async getObjectEntityUploadURL(): Promise<string> {
     const privateObjectDir = this.getPrivateObjectDir();
     if (!privateObjectDir) {
