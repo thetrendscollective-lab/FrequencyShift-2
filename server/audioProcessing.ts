@@ -48,8 +48,8 @@ export class AudioProcessor {
     outputPath: string,
     removeFrequency: number = 440,
     injectFrequency?: number,
-    maxHarmonics: number = 8,
-    qFactor: number = 80,
+    maxHarmonics: number = 3,
+    qFactor: number = 25,
     injectionGain: number = 0.08
   ): Promise<AudioProcessingResult> {
     try {
@@ -228,8 +228,8 @@ export class AudioProcessor {
       // DISABLED: Frequency injection creates pure tones (beeping sounds) instead of music
       // TODO: Implement proper pitch-shifting of removed components for better results
       const injectFrequency = undefined; // Disable injection to prevent beeping sounds
-      const maxHarmonics = params.maxHarmonics || 8;
-      const qFactor = params.qFactor || 80;
+      const maxHarmonics = params.maxHarmonics || 3;
+      const qFactor = params.qFactor || 25;
       const injectionGain = params.injectionGain || 0.08;
 
       // Process the audio
