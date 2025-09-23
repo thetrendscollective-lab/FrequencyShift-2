@@ -249,7 +249,7 @@ export class AudioProcessor {
           status: 'completed',
           processedAt: new Date(),
           processedObjectPath: result.outputPath,
-          duration: result.duration,
+          duration: result.duration ? Math.round(result.duration) : undefined, // Round to integer seconds
           processingParams: {
             ...params,
             processingInfo: result.processingInfo
