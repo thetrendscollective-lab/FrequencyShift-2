@@ -159,12 +159,13 @@ export class ObjectStorageService {
    * Download file from object storage to local filesystem
    */
   async downloadObjectToFile(file: File, localPath: string): Promise<void> {
-    const fs = await import('fs/promises');
+    const fsPromises = await import('fs/promises');
+    const fs = await import('fs');
     const path = await import('path');
     
     try {
       // Ensure directory exists
-      await fs.mkdir(path.dirname(localPath), { recursive: true });
+      await fsPromises.mkdir(path.dirname(localPath), { recursive: true });
       
       console.log(`Downloading file to: ${localPath}`);
       
@@ -172,7 +173,7 @@ export class ObjectStorageService {
       const readStream = file.createReadStream();
       
       // Create write stream to local file
-      const writeStream = require('fs').createWriteStream(localPath);
+      const writeStream = fs.createWriteStream(localPath);
       
       // Return a promise that resolves when download completes
       return new Promise<void>((resolve, reject) => {
