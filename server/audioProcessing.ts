@@ -46,8 +46,8 @@ export class AudioProcessor {
   static async processFrequencyShift(
     inputPath: string,
     outputPath: string,
-    removeFrequency: number = 440,
-    injectFrequency?: number,
+    fromFrequency: number = 440,
+    toFrequency: number = 432,
     maxHarmonics: number = 3,
     qFactor: number = 25,
     injectionGain: number = 0.08
@@ -232,12 +232,13 @@ export class AudioProcessor {
       const qFactor = params.qFactor || 25;
       const injectionGain = params.injectionGain || 0.08;
 
-      // Process the audio
+      // Process the audio  
+      const targetFreq = audioFile.targetFrequency || 432; // Use the user's chosen frequency
       const result = await this.processFrequencyShift(
         inputPath,
         outputPath,
-        removeFrequency,
-        injectFrequency,
+        440, // Always convert FROM 440Hz standard tuning
+        targetFreq, // TO the user's chosen healing frequency
         maxHarmonics,
         qFactor,
         injectionGain
