@@ -21,8 +21,20 @@ if (!stripeSecretKey) {
 if (!process.env.STRIPE_WEBHOOK_SECRET) {
   throw new Error('Missing required Stripe secret: STRIPE_WEBHOOK_SECRET');
 }
-// Use localhost for development if APP_URL not set
-const APP_URL = process.env.APP_URL || 'http://localhost:5000';
+// Use the proper Replit domain or localhost for development
+const getAppUrl = () => {
+  if (process.env.APP_URL) {
+    return process.env.APP_URL;
+  }
+  // In Replit, construct the proper external URL
+  if (process.env.REPL_SLUG && process.env.REPL_OWNER) {
+    return `https://${process.env.REPL_SLUG}.${process.env.REPL_OWNER}.replit.app`;
+  }
+  // Fallback to localhost for local development
+  return 'http://localhost:5000';
+};
+
+const APP_URL = getAppUrl();
 
 const stripe = new Stripe(stripeSecretKey, {
   apiVersion: "2025-08-27.basil",
