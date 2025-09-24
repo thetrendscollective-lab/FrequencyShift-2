@@ -56,8 +56,8 @@ export class AudioProcessor {
       console.log(`Starting audio processing:
         Input: ${inputPath}
         Output: ${outputPath}
-        Remove: ${removeFrequency} Hz
-        Inject: ${injectFrequency ? injectFrequency + ' Hz' : 'None'}
+        From: ${fromFrequency} Hz
+        To: ${toFrequency} Hz
         Harmonics: ${maxHarmonics}
         Q-Factor: ${qFactor}`);
 
@@ -69,15 +69,12 @@ export class AudioProcessor {
         this.PYTHON_SCRIPT,
         inputPath,
         outputPath,
-        '--remove-freq', removeFrequency.toString(),
+        '--from-freq', fromFrequency.toString(),
+        '--to-freq', toFrequency.toString(),
         '--max-harmonics', maxHarmonics.toString(),
         '--q-factor', qFactor.toString(),
         '--injection-gain', injectionGain.toString()
       ];
-
-      if (injectFrequency) {
-        args.push('--inject-freq', injectFrequency.toString());
-      }
 
       // Add JSON output for processing metadata
       const jsonOutputPath = outputPath.replace(/\.[^.]+$/, '_info.json');
