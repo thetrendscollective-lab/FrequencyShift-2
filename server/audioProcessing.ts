@@ -222,9 +222,9 @@ export class AudioProcessor {
       // DISABLED: Frequency injection creates pure tones (beeping sounds) instead of music
       // TODO: Implement proper pitch-shifting of removed components for better results
       const injectFrequency = undefined; // Disable injection to prevent beeping sounds
-      const maxHarmonics = params.maxHarmonics || 3;
-      const qFactor = params.qFactor || 25;
-      const injectionGain = params.injectionGain || 0.08;
+      const maxHarmonics = params.maxHarmonics || 2; // Only remove 440Hz and 880Hz
+      const qFactor = params.qFactor || 15; // Very gentle filtering to preserve music
+      const injectionGain = params.injectionGain || 0.01; // Minimal gain to avoid artifacts
 
       // Process the audio using notch filters to remove 440Hz
       const result = await this.processFrequencyFilter(

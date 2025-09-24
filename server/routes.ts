@@ -416,11 +416,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(409).json({ error: "Audio file has already been processed" });
       }
 
-      // Update audio file with processing parameters
+      // Update audio file with processing parameters (gentle settings to preserve music)
       const params = {
-        maxHarmonics: processingParams?.maxHarmonics || 8,
-        qFactor: processingParams?.qFactor || 80,
-        injectionGain: processingParams?.injectionGain || 0.08,
+        maxHarmonics: processingParams?.maxHarmonics || 2, // Only remove 440Hz and 880Hz to preserve music
+        qFactor: processingParams?.qFactor || 15, // Gentle filtering to maintain audio quality
+        injectionGain: processingParams?.injectionGain || 0.01, // Minimal gain to avoid artifacts
         ...processingParams
       };
 
