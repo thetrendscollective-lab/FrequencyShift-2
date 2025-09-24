@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """
 Audio Pitch Shifting Processor
-Converts audio from A=440Hz tuning to A=432Hz tuning using librosa
+Converts audio from A=440Hz tuning to A=432Hz tuning
+Supports MP3, WAV, M4A, FLAC and other audio formats using ffmpeg
 Preserves all vocals and instruments while changing the overall pitch
 """
 
@@ -9,16 +10,42 @@ import argparse
 import json
 import os
 import sys
-import librosa
+import subprocess
+import tempfile
 import numpy as np
 from scipy.io import wavfile
+from scipy.signal import resample
+
+def convert_to_wav_with_ffmpeg(input_path, output_wav_path):
+    """
+    Convert any audio format to WAV using ffmpeg
+    """
+    try:
+        cmd = [
+            'ffmpeg', '-i', input_path,
+            '-ar', '44100',  # 44.1kHz sample rate
+            '-ac', '1',      # Convert to mono
+            '-y',            # Overwrite output
+            output_wav_path
+        ]
+        
+        result = subprocess.run(cmd, capture_output=True, text=True)
+        if result.returncode == 0:
+            print(f"✅ Successfully converted to WAV using ffmpeg")
+            return True
+        else:
+            print(f"❌ ffmpeg conversion failed: {result.stderr}")
+            return False
+    except Exception as e:
+        print(f"❌ ffmpeg conversion error: {e}")
+        return False
 
 def pitch_shift_audio(input_path, output_path, target_freq=432, output_json_path=None):
     """
     Pitch shift audio from A=440Hz to target frequency (default A=432Hz)
     
     Args:
-        input_path: Path to input audio file
+        input_path: Path to input audio file (MP3, WAV, M4A, FLAC, etc.)
         output_path: Path for output audio file  
         target_freq: Target frequency (default 432Hz)
         output_json_path: Optional path to save processing info as JSON
@@ -27,13 +54,27 @@ def pitch_shift_audio(input_path, output_path, target_freq=432, output_json_path
         dict: Processing results and metadata
     """
     
+    temp_wav = None
     try:
         print(f"[Python] Loading audio file: {input_path}")
         
-        # Load audio file using scipy (WAV files only)
-        sr, y_int = wavfile.read(input_path)
+        # Check if input is already WAV, otherwise convert
+        if not input_path.lower().endswith('.wav'):
+            # Create temporary WAV file
+            temp_wav = tempfile.mktemp(suffix='.wav')
+            print(f"Converting {input_path} to WAV format...")
+            
+            if not convert_to_wav_with_ffmpeg(input_path, temp_wav):
+                raise Exception("Failed to convert audio to WAV format")
+            
+            wav_path = temp_wav
+        else:
+            wav_path = input_path
         
-        # Convert from int16 to float32 for librosa processing
+        # Load audio using scipy
+        sr, y_int = wavfile.read(wav_path)
+        
+        # Convert to float32 for processing
         if y_int.dtype == np.int16:
             y = y_int.astype(np.float32) / 32768.0
         elif y_int.dtype == np.int32:
@@ -41,43 +82,26 @@ def pitch_shift_audio(input_path, output_path, target_freq=432, output_json_path
         else:
             y = y_int.astype(np.float32)
         
-        # Handle mono vs stereo
+        # Handle stereo by averaging channels
         if len(y.shape) > 1:
-            # Convert stereo to mono by averaging channels
             y = np.mean(y, axis=1)
         
-        print(f"Audio loaded: {y.shape} at {sr} Hz")
+        print(f"✅ Audio loaded: {y.shape} at {sr} Hz")
         duration = len(y) / sr
         print(f"Processing {duration:.2f} seconds of audio...")
         
         # Calculate pitch shift from 440Hz to target frequency
-        # Formula: semitones = 12 * log2(target_freq / 440)
-        # Convert to cents: cents = semitones * 100
-        # librosa uses steps where 1 step = 100 cents
-        
         if target_freq == 432:
-            # Pre-calculated for 440Hz -> 432Hz conversion
-            shift_steps = -31.766 / 100.0  # -0.31766 semitones
             print(f"Converting A=440Hz to A=432Hz...")
         else:
-            # General formula for any target frequency
-            semitones = 12 * np.log2(target_freq / 440)
-            shift_steps = semitones / 100.0  # Convert to librosa steps
             print(f"Converting A=440Hz to A={target_freq}Hz...")
         
-        print(f"Applying pitch shift: {shift_steps:.4f} steps ({shift_steps * 100:.2f} cents)")
-        
-        # Apply pitch shift using resampling approach (simpler, no external deps)
         # Calculate the resampling ratio for pitch shift
         # 440Hz -> 432Hz means we need to slow down the audio slightly
         pitch_ratio = target_freq / 440.0  # 432/440 = 0.9818
-        
         print(f"Pitch ratio: {pitch_ratio:.4f}")
         
         # Use scipy's resampling to achieve pitch shift
-        from scipy.signal import resample
-        
-        # Calculate new length for resampling
         new_length = int(len(y) * pitch_ratio)
         y_shifted = resample(y, new_length)
         
@@ -88,7 +112,8 @@ def pitch_shift_audio(input_path, output_path, target_freq=432, output_json_path
                 y_shifted = y_shifted[:len(y)]
             else:
                 # Pad if too short
-                y_shifted = np.pad(y_shifted, (0, len(y) - len(y_shifted)), 'constant')
+                padding_needed = len(y) - len(y_shifted)
+                y_shifted = np.pad(y_shifted, (0, padding_needed), 'constant')
         
         print(f"✅ Pitch shifting completed!")
         print(f"Saving processed audio: {output_path}")
@@ -114,8 +139,7 @@ def pitch_shift_audio(input_path, output_path, target_freq=432, output_json_path
             "original_shape": list(y.shape),
             "final_shape": list(y_shifted.shape),
             "target_frequency": target_freq,
-            "pitch_shift_cents": shift_steps * 100,
-            "pitch_shift_semitones": shift_steps * 100 / 100,
+            "pitch_ratio": pitch_ratio,
             "success": True
         }
         
@@ -146,15 +170,24 @@ def pitch_shift_audio(input_path, output_path, target_freq=432, output_json_path
                 json.dump(error_info, f, indent=2)
         
         return error_info
+    
+    finally:
+        # Clean up temporary WAV file
+        if temp_wav and os.path.exists(temp_wav):
+            try:
+                os.remove(temp_wav)
+                print(f"🧹 Cleaned up temporary file")
+            except:
+                pass
 
 def main():
     parser = argparse.ArgumentParser(description='Pitch shift audio from A=440Hz to A=432Hz')
-    parser.add_argument('input_file', help='Input audio file path')
-    parser.add_argument('output_file', help='Output audio file path')
+    parser.add_argument('input_file', help='Input audio file path (MP3, WAV, M4A, FLAC, etc.)')
+    parser.add_argument('output_file', help='Output audio file path (WAV format)')
     parser.add_argument('--target-freq', type=int, default=432, help='Target frequency (default: 432)')
     parser.add_argument('--output-json', help='Output JSON file for processing info')
     
-    # Keep compatibility with old notch filter arguments (ignore them)
+    # Keep compatibility with old arguments (ignore them)
     parser.add_argument('--max-harmonics', type=int, help='Ignored (compatibility)')
     parser.add_argument('--q-factor', type=float, help='Ignored (compatibility)')
     parser.add_argument('--injection-gain', type=float, help='Ignored (compatibility)')
