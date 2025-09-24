@@ -862,6 +862,77 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Manual subscription sync endpoint for troubleshooting
+  app.post('/api/sync-subscription', async (req, res) => {
+    try {
+      const user = req.session.user;
+      if (!user) {
+        return res.status(401).json({ error: "Not authenticated" });
+      }
+
+      console.log('🔄 Manual subscription sync requested for user:', user.id);
+
+      if (!user.stripeSubscriptionId) {
+        return res.status(400).json({ error: "No Stripe subscription found" });
+      }
+
+      // Fetch current subscription from Stripe
+      const subscription = await stripe.subscriptions.retrieve(user.stripeSubscriptionId);
+      console.log('📋 Current Stripe subscription:', {
+        id: subscription.id,
+        status: subscription.status,
+        currentPeriodEnd: subscription.current_period_end,
+        items: subscription.items.data.map(item => ({
+          priceId: item.price.id,
+          productId: item.price.product
+        }))
+      });
+
+      // Get the price ID from the subscription
+      const priceId = subscription.items.data[0]?.price.id;
+      if (!priceId) {
+        return res.status(400).json({ error: "No price ID found in subscription" });
+      }
+
+      // Map price ID to tier
+      const newTier = getTierFromPriceId(priceId);
+      if (!newTier) {
+        return res.status(400).json({ error: `Unknown price ID: ${priceId}` });
+      }
+
+      console.log(`🔄 Updating user ${user.id} from ${user.subscriptionTier} to ${newTier}`);
+
+      // Update user in database
+      const updatedUser = await storage.updateUser(user.id, {
+        subscriptionTier: newTier,
+        updatedAt: new Date()
+      });
+
+      // Update session
+      req.session.user = updatedUser;
+      await new Promise<void>((resolve, reject) => {
+        req.session.save((err) => {
+          if (err) reject(err);
+          else resolve();
+        });
+      });
+
+      console.log('✅ Subscription synced successfully');
+      
+      res.json({ 
+        success: true, 
+        previousTier: user.subscriptionTier,
+        newTier: newTier,
+        subscriptionId: subscription.id,
+        status: subscription.status
+      });
+
+    } catch (error) {
+      console.error('❌ Error syncing subscription:', error);
+      res.status(500).json({ error: "Failed to sync subscription" });
+    }
+  });
+
   // Enhanced Stripe webhook for subscription updates
   app.post('/api/webhooks/stripe', async (req, res) => {
     try {

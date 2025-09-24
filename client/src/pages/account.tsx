@@ -73,6 +73,28 @@ export default function Account() {
     }
   };
 
+  const syncSubscriptionMutation = useMutation({
+    mutationFn: async () => {
+      const response = await apiRequest("POST", "/api/sync-subscription", {});
+      return response.json();
+    },
+    onSuccess: (data) => {
+      queryClient.invalidateQueries({ queryKey: ["/api/auth/user"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/usage"] });
+      toast({
+        title: "Subscription Synced!",
+        description: `Updated from ${data.previousTier} to ${data.newTier} plan`,
+      });
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Sync Failed",
+        description: error.message || "Failed to sync subscription",
+        variant: "destructive",
+      });
+    },
+  });
+
   const getTierInfo = (tier: string) => {
     switch (tier) {
       case 'basic':
@@ -185,6 +207,14 @@ export default function Account() {
                       data-testid="button-view-plans"
                     >
                       View All Plans
+                    </Button>
+                    <Button
+                      variant="outline"
+                      onClick={() => syncSubscriptionMutation.mutate()}
+                      disabled={syncSubscriptionMutation.isPending}
+                      data-testid="button-sync-subscription"
+                    >
+                      {syncSubscriptionMutation.isPending ? "Syncing..." : "Sync Subscription"}
                     </Button>
                   </>
                 ) : (
