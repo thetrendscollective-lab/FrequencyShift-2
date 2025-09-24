@@ -21,16 +21,23 @@ if (!stripeSecretKey) {
 if (!process.env.STRIPE_WEBHOOK_SECRET) {
   throw new Error('Missing required Stripe secret: STRIPE_WEBHOOK_SECRET');
 }
-// Use the proper Replit domain or localhost for development
+// Use Replit's public domain with trusted certificates
 const getAppUrl = () => {
+  // First check for Replit's built-in app URL
+  if (process.env.REPLIT_APP_URL) {
+    return process.env.REPLIT_APP_URL;
+  }
+  
+  // Honor explicit APP_URL override
   if (process.env.APP_URL) {
     return process.env.APP_URL;
   }
-  // In Replit, use HTTP to avoid SSL certificate issues in development
+  
+  // Build public app domain with trusted certificates (.repl.co)
   if (process.env.REPL_SLUG && process.env.REPL_OWNER) {
-    return `http://${process.env.REPL_SLUG}.${process.env.REPL_OWNER}.replit.app`;
+    return `https://${process.env.REPL_SLUG}.${process.env.REPL_OWNER}.repl.co`;
   }
-  // Fallback to localhost for local development
+  
   return 'http://localhost:5000';
 };
 
