@@ -43,22 +43,20 @@ export class AudioProcessor {
   /**
    * Process audio file using Python script with advanced IIR filtering
    */
-  static async processFrequencyShift(
+  static async processFrequencyFilter(
     inputPath: string,
     outputPath: string,
-    fromFrequency: number = 440,
-    toFrequency: number = 432,
+    targetFrequency: number = 440,
     maxHarmonics: number = 3,
-    qFactor: number = 25,
+    qFactor: number = 80,
     injectionGain: number = 0.08
   ): Promise<AudioProcessingResult> {
     try {
       console.log(`Starting audio processing:
         Input: ${inputPath}
         Output: ${outputPath}
-        From: ${fromFrequency} Hz
-        To: ${toFrequency} Hz
-        Harmonics: ${maxHarmonics}
+        Removing: ${targetFrequency} Hz and harmonics
+        Max Harmonics: ${maxHarmonics}
         Q-Factor: ${qFactor}`);
 
       // Ensure output directory exists
@@ -69,8 +67,7 @@ export class AudioProcessor {
         this.PYTHON_SCRIPT,
         inputPath,
         outputPath,
-        '--from-freq', fromFrequency.toString(),
-        '--to-freq', toFrequency.toString(),
+        '--target-freq', targetFrequency.toString(),
         '--max-harmonics', maxHarmonics.toString(),
         '--q-factor', qFactor.toString(),
         '--injection-gain', injectionGain.toString()
@@ -229,13 +226,11 @@ export class AudioProcessor {
       const qFactor = params.qFactor || 25;
       const injectionGain = params.injectionGain || 0.08;
 
-      // Process the audio  
-      const targetFreq = audioFile.targetFrequency || 432; // Use the user's chosen frequency
-      const result = await this.processFrequencyShift(
+      // Process the audio using notch filters to remove 440Hz
+      const result = await this.processFrequencyFilter(
         inputPath,
         outputPath,
-        440, // Always convert FROM 440Hz standard tuning
-        targetFreq, // TO the user's chosen healing frequency
+        440, // Always remove 440Hz frequency and its harmonics
         maxHarmonics,
         qFactor,
         injectionGain

@@ -221,21 +221,71 @@ class FrequencyProcessor:
         print(f"✅ Pitch shifting completed successfully!")
         return pitch_shifted
     
-    def process_audio_file(self, input_path, output_path, 
-                          from_freq=440, to_freq=432, 
-                          max_harmonics=8, Q_factor=80, 
-                          injection_gain=0.08):
+    def apply_notch_filters(self, audio, target_freq, max_harmonics, Q_factor):
         """
-        Process complete audio file: convert tuning from one frequency to another
+        Apply notch filters to remove target frequency and its harmonics
+        
+        Args:
+            audio: Input audio signal
+            target_freq: Frequency to remove (Hz)
+            max_harmonics: Number of harmonics to remove
+            Q_factor: Quality factor for notch filters (higher = narrower)
+        
+        Returns:
+            filtered_audio: Audio with specified frequencies removed
+        """
+        from scipy import signal as scipy_signal
+        
+        print(f"Applying notch filters to remove {target_freq}Hz and harmonics...")
+        
+        # Calculate frequencies to remove (fundamental + harmonics)
+        frequencies_to_remove = [target_freq * (i + 1) for i in range(max_harmonics)]
+        
+        # Start with original audio
+        filtered_audio = audio.copy()
+        
+        # Apply notch filter for each frequency
+        for freq in frequencies_to_remove:
+            # Skip frequencies above Nyquist frequency
+            nyquist = self.sample_rate / 2
+            if freq >= nyquist:
+                print(f"Skipping {freq}Hz (above Nyquist frequency {nyquist}Hz)")
+                continue
+                
+            print(f"Removing {freq}Hz with Q={Q_factor}")
+            
+            # Design notch filter
+            # Convert Q factor to bandwidth for better control
+            bandwidth = freq / Q_factor
+            
+            # Create notch filter using iirnotch
+            b, a = scipy_signal.iirnotch(freq, Q_factor, fs=self.sample_rate)
+            
+            # Apply filter to each channel
+            if filtered_audio.ndim == 1:
+                # Mono audio
+                filtered_audio = scipy_signal.filtfilt(b, a, filtered_audio)
+            else:
+                # Stereo audio - apply to each channel
+                for channel in range(filtered_audio.shape[1]):
+                    filtered_audio[:, channel] = scipy_signal.filtfilt(b, a, filtered_audio[:, channel])
+        
+        print(f"✅ Notch filtering completed! Removed frequencies: {frequencies_to_remove} Hz")
+        return filtered_audio
+    
+    def process_audio_file(self, input_path, output_path, 
+                          target_freq=440, max_harmonics=8, 
+                          Q_factor=80, injection_gain=0.08):
+        """
+        Process audio file to remove specific frequency and its harmonics using notch filters
         
         Args:
             input_path: Path to input audio file
             output_path: Path to output processed audio file
-            from_freq: Source tuning frequency (Hz, typically 440)
-            to_freq: Target tuning frequency (Hz, e.g. 432, 528)
-            max_harmonics: Number of harmonics to process (legacy parameter)
-            Q_factor: Quality factor (legacy parameter)
-            injection_gain: Gain factor (legacy parameter)
+            target_freq: Frequency to remove (Hz, typically 440)
+            max_harmonics: Number of harmonics to remove
+            Q_factor: Quality factor for notch filters (higher = narrower)
+            injection_gain: Not used in notch filtering (kept for compatibility)
         
         Returns:
             processing_info: Dictionary with processing details
@@ -254,17 +304,13 @@ class FrequencyProcessor:
         original_duration = len(audio) / sr
         
         print(f"Processing {original_duration:.2f} seconds of audio...")
-        print(f"Converting tuning from {from_freq}Hz to {to_freq}Hz...")
+        print(f"Removing {target_freq}Hz and its harmonics using notch filters...")
         
-        # Calculate pitch shift ratio
-        pitch_ratio = to_freq / from_freq
-        print(f"Pitch shift ratio: {pitch_ratio:.6f}")
+        # Apply notch filters to remove target frequency and harmonics
+        processed_audio = self.apply_notch_filters(audio, target_freq, max_harmonics, Q_factor)
         
-        # Apply pitch shifting to entire audio
-        processed_audio = self.pitch_shift_audio(audio, pitch_ratio)
-        
-        # No removed components since we're not removing anything
-        removed_components = {}
+        # Track removed frequencies for reporting
+        removed_frequencies = [target_freq * (i + 1) for i in range(max_harmonics)]
         
         # Ensure output directory exists
         os.makedirs(os.path.dirname(output_path), exist_ok=True)
@@ -285,33 +331,31 @@ class FrequencyProcessor:
             "sample_rate": sr,
             "original_duration": original_duration,
             "final_duration": final_duration,
-            "from_frequency": from_freq,
-            "to_frequency": to_freq,
+            "target_frequency": target_freq,
+            "removed_frequencies": removed_frequencies,
             "harmonics_processed": max_harmonics,
             "Q_factor": Q_factor,
-            "injection_gain": injection_gain,
-            "removed_components": {k: f"{np.mean(np.abs(v)):.6f}" for k, v in removed_components.items()},
+            "processing_method": "notch_filtering",
             "processing_success": True
         }
         
         print("✅ Audio processing completed successfully!")
         print(f"Duration preserved: {original_duration:.2f}s → {final_duration:.2f}s")
         print(f"Shape preserved: {original_shape} → {final_shape}")
+        print(f"Removed frequencies: {removed_frequencies} Hz")
         
         return processing_info
 
 def main():
-    parser = argparse.ArgumentParser(description='Advanced Audio Frequency Processor')
+    parser = argparse.ArgumentParser(description='Audio Frequency Notch Filter Processor')
     parser.add_argument('input_file', help='Input audio file path')
     parser.add_argument('output_file', help='Output audio file path')
-    parser.add_argument('--from-freq', type=float, default=440, 
-                       help='Source tuning frequency (Hz)')
-    parser.add_argument('--to-freq', type=float, default=432,
-                       help='Target tuning frequency (Hz)')
+    parser.add_argument('--target-freq', type=float, default=440, 
+                       help='Frequency to remove (Hz)')
     parser.add_argument('--max-harmonics', type=int, default=8,
-                       help='Maximum number of harmonics to process')
+                       help='Maximum number of harmonics to remove')
     parser.add_argument('--q-factor', type=float, default=80,
-                       help='Quality factor for notch filters')
+                       help='Quality factor for notch filters (higher = narrower)')
     parser.add_argument('--injection-gain', type=float, default=0.08,
                        help='Gain factor for injected frequency')
     parser.add_argument('--output-json', help='Path to save processing info as JSON')
@@ -324,8 +368,7 @@ def main():
         processing_info = processor.process_audio_file(
             input_path=args.input_file,
             output_path=args.output_file,
-            from_freq=args.from_freq,
-            to_freq=args.to_freq,
+            target_freq=args.target_freq,
             max_harmonics=args.max_harmonics,
             Q_factor=args.q_factor,
             injection_gain=args.injection_gain
@@ -337,10 +380,10 @@ def main():
                 json.dump(processing_info, f, indent=2)
             print(f"Processing info saved to: {args.output_json}")
         
-        print("\n🎵 Frequency processing complete!")
+        print("\n🎵 Frequency filtering complete!")
         print(f"Input: {args.input_file}")
         print(f"Output: {args.output_file}")
-        print(f"Converted: {args.from_freq}Hz → {args.to_freq}Hz")
+        print(f"Removed: {args.target_freq}Hz and harmonics")
         
         return 0
         
