@@ -26,9 +26,9 @@ const getAppUrl = () => {
   if (process.env.APP_URL) {
     return process.env.APP_URL;
   }
-  // In Replit, construct the proper external URL
+  // In Replit, use HTTP to avoid SSL certificate issues in development
   if (process.env.REPL_SLUG && process.env.REPL_OWNER) {
-    return `https://${process.env.REPL_SLUG}.${process.env.REPL_OWNER}.replit.app`;
+    return `http://${process.env.REPL_SLUG}.${process.env.REPL_OWNER}.replit.app`;
   }
   // Fallback to localhost for local development
   return 'http://localhost:5000';
