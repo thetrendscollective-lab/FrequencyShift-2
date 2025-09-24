@@ -1093,6 +1093,29 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Temporary admin endpoint to manually update subscription tier (for development)
+  app.post("/api/admin/update-subscription", isAuthenticated, async (req, res) => {
+    try {
+      const userId = (req.user as User).id;
+      const { tier } = req.body;
+      
+      if (!['free', 'basic', 'pro', 'studio'].includes(tier)) {
+        return res.status(400).json({ error: "Invalid tier" });
+      }
+      
+      const updatedUser = await storage.updateSubscriptionTier(userId, tier);
+      console.log(`✅ Manually updated user ${userId} to ${tier} tier`);
+      
+      res.json({ 
+        success: true, 
+        userId: updatedUser.id,
+        newTier: updatedUser.subscriptionTier 
+      });
+    } catch (error) {
+      console.error("Error updating subscription tier:", error);
+      res.status(500).json({ error: "Failed to update subscription tier" });
+    }
+  });
 
   const httpServer = createServer(app);
   return httpServer;
