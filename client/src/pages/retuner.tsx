@@ -72,8 +72,8 @@ export default function Retuner() {
       if ((processingStatus as any)?.status === "completed") {
         setCompletedAudioFileId(currentProcessingId);
         toast({
-          title: "Processing Complete",
-          description: "Your audio has been successfully retuned!",
+          title: "Pitch Shifting Complete",
+          description: "Your audio has been converted from A=440Hz to A=432Hz tuning!"
         });
       } else {
         toast({
@@ -270,7 +270,7 @@ export default function Retuner() {
         <div className="max-w-4xl mx-auto">
           <div className="text-center mb-12">
             <h1 className="text-4xl font-bold mb-4">Song Retuner</h1>
-            <p className="text-muted-foreground text-lg">Transform any song from 440Hz to healing frequencies</p>
+            <p className="text-muted-foreground text-lg">Transform any song from A=440Hz tuning to A=432Hz healing frequency</p>
           </div>
 
           {/* Usage Display */}
@@ -461,7 +461,7 @@ export default function Retuner() {
                     <div>
                       <h4 className="text-sm font-medium mb-3 flex items-center gap-2">
                         <span className="w-3 h-3 bg-red-500 rounded-full"></span>
-                        Original (440 Hz)
+                        Original (A=440Hz tuning)
                       </h4>
                       <AudioPlayer 
                         frequency={440}
@@ -509,7 +509,7 @@ export default function Retuner() {
                     <ol className="space-y-2 text-sm text-muted-foreground">
                       <li>1. Select your desired target frequency from the dropdown above</li>
                       <li>2. Upload your audio file (MP3, WAV, M4A, or AAC format)</li>
-                      <li>3. Our algorithms will analyze and retune your song from 440Hz</li>
+                      <li>3. Our algorithms will pitch-shift your entire song from A=440Hz to A=432Hz tuning</li>
                       <li>4. Download the transformed version with enhanced harmony</li>
                       <li>5. Compare the before and after to feel the difference</li>
                     </ol>

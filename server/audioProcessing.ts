@@ -16,11 +16,8 @@ export interface ProcessingJob {
   audioFileId: string;
   inputPath: string;
   outputPath: string;
-  removeFrequency: number;
-  injectFrequency?: number;
-  maxHarmonics: number;
-  qFactor: number;
-  injectionGain: number;
+  targetFrequency: number;  // Target tuning frequency (e.g., 432Hz)
+  sourceFrequency?: number; // Source tuning frequency (default 440Hz)
 }
 
 export class AudioProcessor {
@@ -41,36 +38,30 @@ export class AudioProcessor {
   }
 
   /**
-   * Process audio file using Python script with advanced IIR filtering
+   * Process audio file using Python script with pitch shifting
+   * Converts entire audio from A=440Hz tuning to target frequency (e.g., A=432Hz)
    */
-  static async processFrequencyFilter(
+  static async processPitchShift(
     inputPath: string,
     outputPath: string,
-    targetFrequency: number = 440,
-    maxHarmonics: number = 3,
-    qFactor: number = 80,
-    injectionGain: number = 0.08
+    targetFrequency: number = 432
   ): Promise<AudioProcessingResult> {
     try {
-      console.log(`Starting audio processing:
+      console.log(`Starting audio pitch shifting:
         Input: ${inputPath}
         Output: ${outputPath}
-        Removing: ${targetFrequency} Hz and harmonics
-        Max Harmonics: ${maxHarmonics}
-        Q-Factor: ${qFactor}`);
+        Converting: A=440Hz → A=${targetFrequency}Hz tuning
+        Method: Librosa pitch shifting`);
 
       // Ensure output directory exists
       await fs.mkdir(path.dirname(outputPath), { recursive: true });
 
-      // Prepare Python script arguments
+      // Prepare Python script arguments for pitch shifting
       const args = [
         this.PYTHON_SCRIPT,
         inputPath,
         outputPath,
-        '--target-freq', targetFrequency.toString(),
-        '--max-harmonics', maxHarmonics.toString(),
-        '--q-factor', qFactor.toString(),
-        '--injection-gain', injectionGain.toString()
+        '--target-freq', targetFrequency.toString()
       ];
 
       // Add JSON output for processing metadata
@@ -93,8 +84,8 @@ export class AudioProcessor {
         processingInfo = JSON.parse(jsonData);
         console.log('Processing completed with info:', {
           duration: processingInfo.final_duration,
-          harmonics: Object.keys(processingInfo.removed_components || {}).length,
-          injected: processingInfo.injected_frequency
+          targetFrequency: processingInfo.target_frequency,
+          pitchShiftCents: processingInfo.pitch_shift_cents
         });
       } catch (error) {
         console.warn('Could not read processing info JSON:', error);
@@ -103,7 +94,7 @@ export class AudioProcessor {
       // Verify output file exists
       try {
         const stats = await fs.stat(outputPath);
-        console.log(`✅ Processed audio file created: ${outputPath} (${stats.size} bytes)`);
+        console.log(`✅ Pitch-shifted audio file created: ${outputPath} (${stats.size} bytes)`);
       } catch (error) {
         throw new Error(`Output file not created: ${outputPath}`);
       }
@@ -116,10 +107,10 @@ export class AudioProcessor {
       };
 
     } catch (error) {
-      console.error('Audio processing failed:', error);
+      console.error('Audio pitch shifting failed:', error);
       return {
         success: false,
-        error: error instanceof Error ? error.message : 'Unknown processing error'
+        error: error instanceof Error ? error.message : 'Unknown pitch shifting error'
       };
     }
   }
@@ -216,24 +207,15 @@ export class AudioProcessor {
         throw new Error(`Failed to download audio file: ${downloadError instanceof Error ? downloadError.message : 'Unknown download error'}`);
       }
       
-      // Extract processing parameters
+      // Extract processing parameters for pitch shifting
       const params = audioFile.processingParams as any || {};
-      const removeFrequency = audioFile.originalFrequency || 440;
-      // DISABLED: Frequency injection creates pure tones (beeping sounds) instead of music
-      // TODO: Implement proper pitch-shifting of removed components for better results
-      const injectFrequency = undefined; // Disable injection to prevent beeping sounds
-      const maxHarmonics = params.maxHarmonics || 2; // Only remove 440Hz and 880Hz
-      const qFactor = params.qFactor || 15; // Very gentle filtering to preserve music
-      const injectionGain = params.injectionGain || 0.01; // Minimal gain to avoid artifacts
+      const targetFrequency = audioFile.targetFrequency || 432; // Default to A=432Hz healing frequency
 
-      // Process the audio using notch filters to remove 440Hz
-      const result = await this.processFrequencyFilter(
+      // Process the audio using pitch shifting from A=440Hz to target frequency
+      const result = await this.processPitchShift(
         inputPath,
         outputPath,
-        440, // Always remove 440Hz frequency and its harmonics
-        maxHarmonics,
-        qFactor,
-        injectionGain
+        targetFrequency // Convert from A=440Hz to target frequency (preserves all audio content)
       );
 
       if (result.success && result.outputPath) {
