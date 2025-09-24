@@ -10,8 +10,8 @@ import json
 import os
 import sys
 import librosa
-import soundfile as sf
 import numpy as np
+from scipy.io import wavfile
 
 def pitch_shift_audio(input_path, output_path, target_freq=432, output_json_path=None):
     """
@@ -30,8 +30,21 @@ def pitch_shift_audio(input_path, output_path, target_freq=432, output_json_path
     try:
         print(f"[Python] Loading audio file: {input_path}")
         
-        # Load audio file
-        y, sr = librosa.load(input_path, sr=None)
+        # Load audio file using scipy (WAV files only)
+        sr, y_int = wavfile.read(input_path)
+        
+        # Convert from int16 to float32 for librosa processing
+        if y_int.dtype == np.int16:
+            y = y_int.astype(np.float32) / 32768.0
+        elif y_int.dtype == np.int32:
+            y = y_int.astype(np.float32) / 2147483648.0
+        else:
+            y = y_int.astype(np.float32)
+        
+        # Handle mono vs stereo
+        if len(y.shape) > 1:
+            # Convert stereo to mono by averaging channels
+            y = np.mean(y, axis=1)
         
         print(f"Audio loaded: {y.shape} at {sr} Hz")
         duration = len(y) / sr
@@ -54,14 +67,36 @@ def pitch_shift_audio(input_path, output_path, target_freq=432, output_json_path
         
         print(f"Applying pitch shift: {shift_steps:.4f} steps ({shift_steps * 100:.2f} cents)")
         
-        # Apply pitch shift to preserve all audio content
-        y_shifted = librosa.effects.pitch_shift(y, sr=sr, n_steps=shift_steps)
+        # Apply pitch shift using resampling approach (simpler, no external deps)
+        # Calculate the resampling ratio for pitch shift
+        # 440Hz -> 432Hz means we need to slow down the audio slightly
+        pitch_ratio = target_freq / 440.0  # 432/440 = 0.9818
+        
+        print(f"Pitch ratio: {pitch_ratio:.4f}")
+        
+        # Use scipy's resampling to achieve pitch shift
+        from scipy.signal import resample
+        
+        # Calculate new length for resampling
+        new_length = int(len(y) * pitch_ratio)
+        y_shifted = resample(y, new_length)
+        
+        # Adjust back to original length to preserve timing
+        if len(y_shifted) != len(y):
+            if len(y_shifted) > len(y):
+                # Trim if too long
+                y_shifted = y_shifted[:len(y)]
+            else:
+                # Pad if too short
+                y_shifted = np.pad(y_shifted, (0, len(y) - len(y_shifted)), 'constant')
         
         print(f"✅ Pitch shifting completed!")
         print(f"Saving processed audio: {output_path}")
         
-        # Save the pitch-shifted audio
-        sf.write(output_path, y_shifted, sr)
+        # Save the pitch-shifted audio using scipy
+        # Convert from float to int16 for WAV format
+        y_int16 = (y_shifted * 32767).astype(np.int16)
+        wavfile.write(output_path, sr, y_int16)
         
         # Calculate final duration
         final_duration = len(y_shifted) / sr
