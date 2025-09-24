@@ -118,6 +118,50 @@ export class ObjectStorageService {
   }
 
   /**
+   * Upload a local file to object storage
+   */
+  async uploadFile(localFilePath: string, objectPath: string): Promise<string> {
+    const fs = await import('fs');
+    const path = await import('path');
+    
+    try {
+      // Check if local file exists
+      if (!fs.existsSync(localFilePath)) {
+        throw new Error(`Local file not found: ${localFilePath}`);
+      }
+      
+      // Ensure object path starts with /
+      const fullObjectPath = objectPath.startsWith('/') ? objectPath : `/${objectPath}`;
+      
+      // Parse the object path to get bucket and object name
+      const { bucketName, objectName } = parseObjectPath(fullObjectPath);
+      
+      console.log(`Uploading ${localFilePath} to bucket=${bucketName}, object=${objectName}`);
+      
+      // Get bucket and file reference
+      const bucket = objectStorageClient.bucket(bucketName);
+      const file = bucket.file(objectName);
+      
+      // Upload the file
+      await bucket.upload(localFilePath, {
+        destination: objectName,
+        metadata: {
+          contentType: 'audio/wav'
+        }
+      });
+      
+      console.log(`✅ File uploaded successfully to object storage`);
+      
+      // Return the full storage URL
+      return `https://storage.googleapis.com/${bucketName}/${objectName}`;
+      
+    } catch (error) {
+      console.error('Error uploading file to object storage:', error);
+      throw new Error(`Failed to upload file: ${error instanceof Error ? error.message : 'Unknown error'}`);
+    }
+  }
+
+  /**
    * Get File object from full Google Cloud Storage URL
    */
   async getFileFromStorageUrl(storageUrl: string): Promise<File> {

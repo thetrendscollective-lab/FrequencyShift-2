@@ -237,11 +237,22 @@ export class AudioProcessor {
       );
 
       if (result.success && result.outputPath) {
+        // Upload processed file to object storage
+        console.log(`📤 Uploading processed file to object storage...`);
+        const objectStorage = new ObjectStorageService();
+        
+        // Create unique path for processed file
+        const processedObjectPath = `.private/processed/${audioFileId}.wav`;
+        
+        // Upload the processed file
+        const uploadedPath = await objectStorage.uploadFile(result.outputPath, processedObjectPath);
+        console.log(`✅ Processed file uploaded to: ${uploadedPath}`);
+        
         // Update database with success
         await storage.updateAudioFile(audioFileId, {
           status: 'completed',
           processedAt: new Date(),
-          processedObjectPath: result.outputPath,
+          processedObjectPath: uploadedPath,
           duration: result.duration ? Math.round(result.duration) : undefined, // Round to integer seconds
           processingParams: {
             ...params,
