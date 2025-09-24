@@ -49,6 +49,12 @@ const stripe = new Stripe(stripeSecretKey, {
 
 // SECURITY: Production-safe price ID to tier mapping
 // Configure these with your actual Stripe price IDs from your dashboard
+console.log('🔧 Stripe Price ID Environment Variables:', {
+  STRIPE_BASIC_PRICE_ID: process.env.STRIPE_BASIC_PRICE_ID ? 'SET' : 'NOT_SET',
+  STRIPE_PRO_PRICE_ID: process.env.STRIPE_PRO_PRICE_ID ? 'SET' : 'NOT_SET', 
+  STRIPE_STUDIO_PRICE_ID: process.env.STRIPE_STUDIO_PRICE_ID ? 'SET' : 'NOT_SET'
+});
+
 const STRIPE_PRICE_ID_TO_TIER: Record<string, string> = {
   // Example configuration - replace with your actual Stripe price IDs:
   // 'price_1ABC123def456ghi': 'basic',
@@ -59,6 +65,9 @@ const STRIPE_PRICE_ID_TO_TIER: Record<string, string> = {
   ...(process.env.STRIPE_PRO_PRICE_ID ? { [process.env.STRIPE_PRO_PRICE_ID]: 'pro' } : {}),
   ...(process.env.STRIPE_STUDIO_PRICE_ID ? { [process.env.STRIPE_STUDIO_PRICE_ID]: 'studio' } : {}),
 };
+
+console.log('🎯 Stripe Price ID Mapping:', STRIPE_PRICE_ID_TO_TIER);
+console.log('🔍 Available Price IDs:', Object.keys(STRIPE_PRICE_ID_TO_TIER));
 
 // SECURITY: Get list of allowed price IDs for validation
 const ALLOWED_PRICE_IDS = new Set(Object.keys(STRIPE_PRICE_ID_TO_TIER));
