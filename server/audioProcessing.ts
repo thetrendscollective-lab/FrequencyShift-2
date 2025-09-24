@@ -241,8 +241,9 @@ export class AudioProcessor {
         console.log(`📤 Uploading processed file to object storage...`);
         const objectStorage = new ObjectStorageService();
         
-        // Create unique path for processed file
-        const processedObjectPath = `.private/processed/${audioFileId}.wav`;
+        // Get the private object directory and create unique path for processed file
+        const privateDir = objectStorage.getPrivateObjectDir();
+        const processedObjectPath = `${privateDir}/processed/${audioFileId}.wav`;
         
         // Upload the processed file
         const uploadedPath = await objectStorage.uploadFile(result.outputPath, processedObjectPath);
