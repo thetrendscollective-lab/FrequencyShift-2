@@ -46,6 +46,7 @@ def pitch_shift_audio(input_path, output_path, target_freq=432, output_json_path
     """
     
     temp_wav = None
+    output_temp = None
     try:
         print(f"[Python] Loading audio file: {input_path}")
         
@@ -118,24 +119,15 @@ def pitch_shift_audio(input_path, output_path, target_freq=432, output_json_path
             print(f"Stderr: {e.stderr}")
             raise Exception(f"FFmpeg pitch shifting failed: {e.stderr}")
         
-        # --- Step 8: Export result ---
-        print(f"Saving processed audio: {output_path}")
+        # --- Step 6: Copy processed file to final output ---
+        print(f"Copying processed audio to final output: {output_path}")
         
-        # Determine output format from file extension
-        output_format = "wav"
-        if output_path.lower().endswith('.mp3'):
-            output_format = "mp3"
-        elif output_path.lower().endswith('.wav'):
-            output_format = "wav"
-        elif output_path.lower().endswith('.m4a'):
-            output_format = "m4a"
-        elif output_path.lower().endswith('.flac'):
-            output_format = "flac"
+        # Copy the FFmpeg processed file to the final output path
+        import shutil
+        shutil.copy2(output_temp, output_path)
         
-        song_432.export(output_path, format=output_format)
-        
-        # Calculate final duration
-        final_duration_seconds = len(song_432) / 1000.0
+        # Calculate final duration from processed audio
+        final_duration_seconds = len(song_processed) / 1000.0
         
         print(f"✅ Audio processing completed successfully!")
         print(f"Duration: {duration_seconds:.2f}s → {final_duration_seconds:.2f}s")
@@ -147,12 +139,11 @@ def pitch_shift_audio(input_path, output_path, target_freq=432, output_json_path
             "original_duration": duration_seconds,
             "final_duration": final_duration_seconds,
             "original_frame_rate": song.frame_rate,
-            "new_frame_rate": new_rate,
-            "final_frame_rate": 44100,
+            "processed_frame_rate": song_processed.frame_rate,
             "target_frequency": target_freq,
             "pitch_ratio": target_freq / 440.0,
             "channels": song.channels,
-            "output_format": output_format,
+            "method": "ffmpeg_pitch_shift",
             "success": True
         }
         
@@ -185,11 +176,19 @@ def pitch_shift_audio(input_path, output_path, target_freq=432, output_json_path
         return error_info
     
     finally:
-        # Clean up temporary WAV file (but not if it's the original input)
+        # Clean up temporary files (but not if it's the original input)
         if temp_wav and temp_wav != input_path and os.path.exists(temp_wav):
             try:
                 os.remove(temp_wav)
-                print(f"🧹 Cleaned up temporary file")
+                print(f"🧹 Cleaned up temporary WAV file")
+            except:
+                pass
+        
+        # Clean up FFmpeg output temp file
+        if output_temp and os.path.exists(output_temp):
+            try:
+                os.remove(output_temp)
+                print(f"🧹 Cleaned up FFmpeg temp file")
             except:
                 pass
 
