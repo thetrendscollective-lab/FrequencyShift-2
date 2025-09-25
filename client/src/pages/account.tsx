@@ -8,7 +8,7 @@ import { Progress } from "@/components/ui/progress";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { NavigationHeader } from "@/components/NavigationHeader";
-import { Music, Zap, Crown, Settings, LogOut, CreditCard, User } from "lucide-react";
+import { Music, Zap, Crown, Settings, LogOut, CreditCard, User, Sparkles } from "lucide-react";
 import { useLocation } from "wouter";
 
 export default function Account() {
@@ -188,6 +188,23 @@ export default function Account() {
               )}
 
               <Separator />
+
+              {/* Studio Hub Access for Studio Users */}
+              {user?.subscriptionTier === 'studio' && (
+                <div className="mb-6">
+                  <Button
+                    onClick={() => setLocation("/studio")}
+                    className="w-full bg-amber-600 hover:bg-amber-700 text-white"
+                    data-testid="button-access-studio-hub"
+                  >
+                    <Sparkles className="w-4 h-4 mr-2" />
+                    Access Studio Hub
+                  </Button>
+                  <p className="text-sm text-muted-foreground mt-2 text-center">
+                    Your professional workspace for batch processing, advanced tools, and white-label features
+                  </p>
+                </div>
+              )}
 
               {/* Subscription Management */}
               <div className="flex flex-col sm:flex-row gap-4">
