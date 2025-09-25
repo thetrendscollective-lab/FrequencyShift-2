@@ -1,7 +1,7 @@
 import { Link, useLocation } from "wouter";
 import { useAuth } from "@/hooks/useAuth";
 import { Button } from "@/components/ui/button";
-import { Music, Menu, User } from "lucide-react";
+import { Music, Menu, User, Crown } from "lucide-react";
 import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
@@ -20,6 +20,7 @@ export function NavigationHeader() {
   const navigation = [
     { name: "Tuner", href: "/tuner", id: "tuner" },
     { name: "Retuner", href: "/retuner", id: "retuner" },
+    ...(user?.subscriptionTier === 'studio' ? [{ name: "Studio Hub", href: "/studio", id: "studio" }] : []),
     { name: "Learn", href: "/education", id: "education" },
     { name: "Pricing", href: "/pricing", id: "pricing" },
   ];
@@ -112,6 +113,14 @@ export function NavigationHeader() {
                   <User className="w-4 h-4" />
                   <span className="text-sm">{(user as any)?.email}</span>
                 </div>
+                {user?.subscriptionTier === 'studio' && (
+                  <Link href="/account">
+                    <Button variant="outline" size="sm" data-testid="button-account">
+                      <Crown className="w-4 h-4 mr-2" />
+                      Account
+                    </Button>
+                  </Link>
+                )}
                 <Button
                   variant="outline"
                   size="sm"
@@ -171,6 +180,19 @@ export function NavigationHeader() {
                           <User className="w-4 h-4" />
                           <span className="text-sm">{(user as any)?.email}</span>
                         </div>
+                        {user?.subscriptionTier === 'studio' && (
+                          <Link href="/account">
+                            <Button
+                              variant="outline"
+                              className="w-full"
+                              onClick={() => setMobileMenuOpen(false)}
+                              data-testid="button-mobile-account"
+                            >
+                              <Crown className="w-4 h-4 mr-2" />
+                              Account
+                            </Button>
+                          </Link>
+                        )}
                         <Button
                           variant="outline"
                           className="w-full"

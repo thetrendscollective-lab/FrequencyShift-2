@@ -17,6 +17,7 @@ import Cancel from "@/pages/cancel";
 import Login from "@/pages/login";
 import Signup from "@/pages/signup";
 import Account from "@/pages/account";
+import Studio from "@/pages/studio";
 
 function Router() {
   const { isAuthenticated, isLoading } = useAuth();
@@ -41,6 +42,7 @@ function Router() {
       <Route path="/login" component={Login} />
       <Route path="/signup" component={Signup} />
       <Route path="/account" component={Account} />
+      <Route path="/studio" component={Studio} />
       
       {/* Authenticated-only routes */}
       {isAuthenticated && (
