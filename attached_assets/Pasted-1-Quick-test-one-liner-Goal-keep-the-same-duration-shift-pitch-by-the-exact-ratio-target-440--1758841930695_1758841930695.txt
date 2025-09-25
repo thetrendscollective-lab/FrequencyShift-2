@@ -1,0 +1,142 @@
+1) Quick test (one-liner)
+
+Goal: keep the same duration, shift pitch by the exact ratio target/440.
+
+For 432 Hz:
+
+ffmpeg -i input.mp3 -af "asetrate=48000*432/440,aresample=48000,atempo=440/432" output_432.mp3
+
+
+asetrate=48000*432/440 shifts pitch & speed together by the ratio 432/440
+
+aresample=48000 puts the sample rate back to 48k
+
+atempo=440/432 restores the original tempo (so only pitch remains shifted)
+
+👉 If your file is 44.1k instead, just swap 48000 for 44100 in both places:
+
+ffmpeg -i input.mp3 -af "asetrate=44100*432/440,aresample=44100,atempo=440/432" output_432.mp3
+
+
+General formula (any target frequency):
+
+Let T = your target (e.g., 417, 425, 444, etc.)
+
+Choose a working sample rate SR (44100 or 48000 are safe)
+
+ffmpeg -i input.mp3 -af "asetrate=SR*T/440,aresample=SR,atempo=440/T" output_T.mp3
+
+
+Pro tip: If you hear artifacts, try using WAV as output during processing, then convert to MP3 at the end:
+
+ffmpeg -i input.mp3 -af "asetrate=48000*432/440,aresample=48000,atempo=440/432" output_432.wav
+ffmpeg -i output_432.wav -q:a 2 output_432.mp3
+
+2) Wire it into your Replit backend
+A) Ensure FFmpeg is available on Replit
+
+Add FFmpeg to replit.nix:
+
+{ pkgs }:
+{
+  deps = [
+    pkgs.ffmpeg
+  ];
+}
+
+
+Re-run the repl so FFmpeg is on the PATH.
+
+B) Minimal Express route (/api/shift)
+
+This example:
+
+accepts an upload (file field)
+
+takes freq query param (defaults to 432)
+
+processes and returns a saved file path (or you can upload to Supabase as you already do)
+
+// server/index.ts (or your routes file)
+import express from "express";
+import multer from "multer";
+import { exec } from "child_process";
+import path from "path";
+import fs from "fs";
+
+const upload = multer({ dest: "/tmp" });
+const app = express();
+
+app.post("/api/shift", upload.single("file"), (req, res) => {
+  try {
+    if (!req.file) return res.status(400).json({ error: "No file uploaded" });
+
+    const targetFreq = Number(req.query.freq) || 432;
+    if (!isFinite(targetFreq) || targetFreq <= 0) {
+      return res.status(400).json({ error: "Invalid freq query param" });
+    }
+
+    // choose a stable sample rate
+    const SR = 48000; // or detect from file with ffprobe if you like
+    const inPath = req.file.path;
+    const base = path.basename(req.file.originalname, path.extname(req.file.originalname));
+    const outPath = `/tmp/${base}_${targetFreq}hz.mp3`;
+
+    // build the FFmpeg filter:
+    // asetrate=SR*T/440, aresample=SR, atempo=440/T
+    const cmd =
+      `ffmpeg -y -i "${inPath}" -af "asetrate=${SR}*${targetFreq}/440,aresample=${SR},atempo=${440}/${targetFreq}" "${outPath}"`;
+
+    exec(cmd, (err, stdout, stderr) => {
+      // clean up input either way
+      fs.unlink(inPath, () => {});
+
+      if (err) {
+        console.error("FFmpeg error:", err, stderr);
+        return res.status(500).json({ error: "Processing failed", details: String(stderr || err) });
+      }
+
+      // TODO: upload outPath to Supabase storage & return the public URL
+      // For now, send a simple success + local file path
+      return res.json({
+        ok: true,
+        freq: targetFreq,
+        path: outPath, // replace with your Supabase public URL after upload
+      });
+    });
+  } catch (e:any) {
+    return res.status(500).json({ error: "Unexpected error", details: e?.message });
+  }
+});
+
+// ... your existing app.listen
+
+
+Client test (curl):
+
+curl -X POST \
+  -F "file=@./input.mp3" \
+  "https://<your-repl-url>/api/shift?freq=432"
+
+Optional: even higher quality
+
+If your Replit image supports FFmpeg’s rubberband filter (some builds don’t), you’ll get superb quality with formant-preserving pitch shift:
+
+Compute semitone offset s = 12 * log2(T/440). For 432 Hz, s ≈ -0.317666.
+
+ffmpeg -i input.mp3 -af "rubberband=pitch=-0.317666" output_432.mp3
+
+
+But since rubberband may not be available by default, the asetrate + aresample + atempo method above is the reliable baseline that works in most environments—including Replit with just pkgs.ffmpeg.
+
+What this unlocks for Frequency Shift
+
+Users can upload any track (modern, classical, rap, etc.)
+
+Choose a target frequency (e.g., 417, 425, 432, 444…)
+
+Download a retuned version, same length, audible pitch change
+
+You can queue & process server-side, then store in Supabase just like Collage Tune
+
+If you want, I can also drop in a Supabase upload snippet right into that route so the response returns a public URL instead of a temp file path.
