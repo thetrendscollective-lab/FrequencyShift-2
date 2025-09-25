@@ -85,25 +85,38 @@ def pitch_shift_audio(input_path, output_path, target_freq=432, output_json_path
         duration_seconds = len(song) / 1000.0
         print(f"Processing {duration_seconds:.2f} seconds of audio...")
         
-        # --- Step 5: Calculate new playback rate ---
-        # 440 Hz -> 432 Hz shift
-        if target_freq == 432:
-            print(f"Converting A=440Hz to A=432Hz...")
-        else:
-            print(f"Converting A=440Hz to A={target_freq}Hz...")
-        
-        new_rate = int(song.frame_rate * target_freq / 440.0)
-        print(f"Original frame rate: {song.frame_rate}Hz")
-        print(f"New frame rate: {new_rate}Hz")
+        # --- Step 5: Apply FFmpeg pitch shifting (preserves song quality) ---
+        print(f"Converting A=440Hz to A={target_freq}Hz using FFmpeg...")
         print(f"Pitch ratio: {target_freq/440.0:.4f}")
         
-        # --- Step 6: Apply retuning ---
-        song_432 = song._spawn(song.raw_data, overrides={'frame_rate': new_rate})
-        print(f"✅ Applied pitch shift using _spawn method")
+        # Use proper FFmpeg pitch shifting that preserves music quality
+        # Formula: asetrate=SR*T/440,aresample=SR,atempo=440/T
+        sample_rate = 48000  # Use stable 48kHz for processing
+        output_temp = tempfile.mktemp(suffix='.wav')
         
-        # --- Step 7: Normalize back to standard 44.1kHz for compatibility ---
-        song_432 = song_432.set_frame_rate(44100)
-        print(f"✅ Normalized to 44.1kHz for compatibility")
+        ffmpeg_cmd = [
+            "ffmpeg", "-y", "-i", temp_wav,
+            "-af", f"asetrate={sample_rate}*{target_freq}/440,aresample={sample_rate},atempo=440/{target_freq}",
+            output_temp
+        ]
+        
+        print(f"FFmpeg command: {' '.join(ffmpeg_cmd)}")
+        
+        try:
+            result = subprocess.run(ffmpeg_cmd, check=True, capture_output=True, text=True)
+            print(f"✅ Applied pitch shift using FFmpeg (preserves song quality)")
+            
+            # Load the processed audio to get metadata
+            song_processed = AudioSegment.from_file(output_temp)
+            print(f"✅ Processed audio loaded: duration={len(song_processed)}ms, frame_rate={song_processed.frame_rate}Hz")
+            
+        except subprocess.CalledProcessError as e:
+            print(f"❌ FFmpeg pitch shifting failed:")
+            print(f"Command: {e.cmd}")
+            print(f"Return code: {e.returncode}")
+            print(f"Stdout: {e.stdout}")
+            print(f"Stderr: {e.stderr}")
+            raise Exception(f"FFmpeg pitch shifting failed: {e.stderr}")
         
         # --- Step 8: Export result ---
         print(f"Saving processed audio: {output_path}")
