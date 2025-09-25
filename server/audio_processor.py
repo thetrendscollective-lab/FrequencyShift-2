@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """
-Audio Pitch Shifting Processor
+Audio Pitch Shifting Processor using pydub
 Converts audio from A=440Hz tuning to A=432Hz tuning
-Supports MP3, WAV, M4A, FLAC and other audio formats using ffmpeg
+Supports MP3, WAV, M4A, FLAC and other audio formats
 Preserves all vocals and instruments while changing the overall pitch
 """
 
@@ -10,35 +10,7 @@ import argparse
 import json
 import os
 import sys
-import subprocess
-import tempfile
-import numpy as np
-from scipy.io import wavfile
-from scipy.signal import resample
-
-def convert_to_wav_with_ffmpeg(input_path, output_wav_path):
-    """
-    Convert any audio format to WAV using ffmpeg
-    """
-    try:
-        cmd = [
-            'ffmpeg', '-i', input_path,
-            '-ar', '44100',  # 44.1kHz sample rate
-            '-ac', '1',      # Convert to mono
-            '-y',            # Overwrite output
-            output_wav_path
-        ]
-        
-        result = subprocess.run(cmd, capture_output=True, text=True)
-        if result.returncode == 0:
-            print(f"✅ Successfully converted to WAV using ffmpeg")
-            return True
-        else:
-            print(f"❌ ffmpeg conversion failed: {result.stderr}")
-            return False
-    except Exception as e:
-        print(f"❌ ffmpeg conversion error: {e}")
-        return False
+from pydub import AudioSegment
 
 def pitch_shift_audio(input_path, output_path, target_freq=432, output_json_path=None):
     """
@@ -54,92 +26,72 @@ def pitch_shift_audio(input_path, output_path, target_freq=432, output_json_path
         dict: Processing results and metadata
     """
     
-    temp_wav = None
     try:
         print(f"[Python] Loading audio file: {input_path}")
         
-        # Check if input is already WAV, otherwise convert
-        if not input_path.lower().endswith('.wav'):
-            # Create temporary WAV file
-            temp_wav = tempfile.mktemp(suffix='.wav')
-            print(f"Converting {input_path} to WAV format...")
-            
-            if not convert_to_wav_with_ffmpeg(input_path, temp_wav):
-                raise Exception("Failed to convert audio to WAV format")
-            
-            wav_path = temp_wav
-        else:
-            wav_path = input_path
+        # --- Step 1: Load your audio file ---
+        song = AudioSegment.from_file(input_path)
+        print(f"✅ Successfully loaded audio using pydub")
+        print(f"Audio loaded: duration={len(song)}ms, frame_rate={song.frame_rate}Hz, channels={song.channels}")
         
-        # Load audio using scipy
-        sr, y_int = wavfile.read(wav_path)
+        duration_seconds = len(song) / 1000.0
+        print(f"Processing {duration_seconds:.2f} seconds of audio...")
         
-        # Convert to float32 for processing
-        if y_int.dtype == np.int16:
-            y = y_int.astype(np.float32) / 32768.0
-        elif y_int.dtype == np.int32:
-            y = y_int.astype(np.float32) / 2147483648.0
-        else:
-            y = y_int.astype(np.float32)
-        
-        # Handle stereo by averaging channels
-        if len(y.shape) > 1:
-            y = np.mean(y, axis=1)
-        
-        print(f"✅ Audio loaded: {y.shape} at {sr} Hz")
-        duration = len(y) / sr
-        print(f"Processing {duration:.2f} seconds of audio...")
-        
-        # Calculate pitch shift from 440Hz to target frequency
+        # --- Step 2: Calculate new frame rate ---
+        # Retune from 440 Hz -> 432 Hz
         if target_freq == 432:
             print(f"Converting A=440Hz to A=432Hz...")
         else:
             print(f"Converting A=440Hz to A={target_freq}Hz...")
         
-        # Calculate the resampling ratio for pitch shift
-        # 440Hz -> 432Hz means we need to slow down the audio slightly
-        pitch_ratio = target_freq / 440.0  # 432/440 = 0.9818
-        print(f"Pitch ratio: {pitch_ratio:.4f}")
+        new_rate = int(song.frame_rate * target_freq / 440.0)
+        print(f"Original frame rate: {song.frame_rate}Hz")
+        print(f"New frame rate: {new_rate}Hz")
+        print(f"Pitch ratio: {target_freq/440.0:.4f}")
         
-        # Use scipy's resampling to achieve pitch shift
-        new_length = int(len(y) * pitch_ratio)
-        y_shifted = resample(y, new_length)
+        # --- Step 3: Apply the new playback rate ---
+        song_432 = song._spawn(song.raw_data, overrides={'frame_rate': new_rate})
+        print(f"✅ Applied pitch shift using _spawn method")
         
-        # Adjust back to original length to preserve timing
-        if len(y_shifted) != len(y):
-            if len(y_shifted) > len(y):
-                # Trim if too long
-                y_shifted = y_shifted[:len(y)]
-            else:
-                # Pad if too short
-                padding_needed = len(y) - len(y_shifted)
-                y_shifted = np.pad(y_shifted, (0, padding_needed), 'constant')
+        # --- Step 4: Normalize back to standard 44.1kHz for compatibility ---
+        song_432 = song_432.set_frame_rate(44100)
+        print(f"✅ Normalized to 44.1kHz for compatibility")
         
-        print(f"✅ Pitch shifting completed!")
+        # --- Step 5: Export the result ---
         print(f"Saving processed audio: {output_path}")
         
-        # Save the pitch-shifted audio using scipy
-        # Convert from float to int16 for WAV format
-        y_int16 = (y_shifted * 32767).astype(np.int16)
-        wavfile.write(output_path, sr, y_int16)
+        # Determine output format from file extension
+        output_format = "wav"
+        if output_path.lower().endswith('.mp3'):
+            output_format = "mp3"
+        elif output_path.lower().endswith('.wav'):
+            output_format = "wav"
+        elif output_path.lower().endswith('.m4a'):
+            output_format = "m4a"
+        elif output_path.lower().endswith('.flac'):
+            output_format = "flac"
+        
+        song_432.export(output_path, format=output_format)
         
         # Calculate final duration
-        final_duration = len(y_shifted) / sr
+        final_duration_seconds = len(song_432) / 1000.0
         
         print(f"✅ Audio processing completed successfully!")
-        print(f"Duration preserved: {duration:.2f}s → {final_duration:.2f}s")
-        print(f"Shape preserved: {y.shape} → {y_shifted.shape}")
+        print(f"Duration: {duration_seconds:.2f}s → {final_duration_seconds:.2f}s")
         print(f"Converted from A=440Hz to A={target_freq}Hz tuning")
+        print(f"Done! File saved as {output_path}")
         
         # Save processing info
         processing_info = {
-            "original_duration": duration,
-            "final_duration": final_duration,
-            "sample_rate": int(sr),
-            "original_shape": list(y.shape),
-            "final_shape": list(y_shifted.shape),
+            "original_duration": duration_seconds,
+            "final_duration": final_duration_seconds,
+            "original_frame_rate": song.frame_rate,
+            "new_frame_rate": new_rate,
+            "final_frame_rate": 44100,
             "target_frequency": target_freq,
-            "pitch_ratio": pitch_ratio,
+            "pitch_ratio": target_freq / 440.0,
+            "channels": song.channels,
+            "output_format": output_format,
             "success": True
         }
         
@@ -170,20 +122,11 @@ def pitch_shift_audio(input_path, output_path, target_freq=432, output_json_path
                 json.dump(error_info, f, indent=2)
         
         return error_info
-    
-    finally:
-        # Clean up temporary WAV file
-        if temp_wav and os.path.exists(temp_wav):
-            try:
-                os.remove(temp_wav)
-                print(f"🧹 Cleaned up temporary file")
-            except:
-                pass
 
 def main():
     parser = argparse.ArgumentParser(description='Pitch shift audio from A=440Hz to A=432Hz')
     parser.add_argument('input_file', help='Input audio file path (MP3, WAV, M4A, FLAC, etc.)')
-    parser.add_argument('output_file', help='Output audio file path (WAV format)')
+    parser.add_argument('output_file', help='Output audio file path')
     parser.add_argument('--target-freq', type=int, default=432, help='Target frequency (default: 432)')
     parser.add_argument('--output-json', help='Output JSON file for processing info')
     
