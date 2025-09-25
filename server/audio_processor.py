@@ -60,9 +60,22 @@ def pitch_shift_audio(input_path, output_path, target_freq=432, output_json_path
         # --- Step 3: Convert to WAV (more reliable for resampling) ---
         temp_wav = tempfile.mktemp(suffix='.wav')
         print(f"Converting to WAV for reliable processing...")
-        subprocess.run(["ffmpeg", "-y", "-i", input_path, temp_wav], check=True, 
-                      stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-        print(f"✅ Successfully converted to WAV")
+        try:
+            result = subprocess.run([
+                "ffmpeg", "-y", "-i", input_path, 
+                "-acodec", "pcm_s16le", "-ar", "44100", "-ac", "2",
+                temp_wav
+            ], check=True, capture_output=True, text=True)
+            print(f"✅ Successfully converted to WAV")
+        except subprocess.CalledProcessError as e:
+            print(f"❌ ffmpeg conversion failed:")
+            print(f"Command: {e.cmd}")
+            print(f"Return code: {e.returncode}")
+            print(f"Stdout: {e.stdout}")
+            print(f"Stderr: {e.stderr}")
+            # Try direct pydub loading instead
+            print("Trying direct pydub loading without WAV conversion...")
+            temp_wav = input_path
         
         # --- Step 4: Load audio with pydub ---
         song = AudioSegment.from_file(temp_wav)
@@ -159,8 +172,8 @@ def pitch_shift_audio(input_path, output_path, target_freq=432, output_json_path
         return error_info
     
     finally:
-        # Clean up temporary WAV file
-        if temp_wav and os.path.exists(temp_wav):
+        # Clean up temporary WAV file (but not if it's the original input)
+        if temp_wav and temp_wav != input_path and os.path.exists(temp_wav):
             try:
                 os.remove(temp_wav)
                 print(f"🧹 Cleaned up temporary file")
