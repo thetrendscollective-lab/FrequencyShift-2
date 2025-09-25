@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Audio Pitch Shifting Processor using pydub
+Audio Pitch Shifting Processor using pydub - Enhanced Version
 Converts audio from A=440Hz tuning to A=432Hz tuning
 Supports MP3, WAV, M4A, FLAC and other audio formats
 Preserves all vocals and instruments while changing the overall pitch
@@ -10,11 +10,30 @@ import argparse
 import json
 import os
 import sys
+import subprocess
+import tempfile
 from pydub import AudioSegment
+
+def ensure_ffmpeg():
+    """Ensure ffmpeg is available, install if missing"""
+    try:
+        subprocess.run(["ffmpeg", "-version"], check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        print("✅ ffmpeg is available")
+        return True
+    except Exception:
+        print("⚠️ ffmpeg not found, attempting to install...")
+        try:
+            subprocess.run(["apt-get", "install", "-y", "ffmpeg"], check=True)
+            print("✅ ffmpeg installed successfully")
+            return True
+        except Exception as e:
+            print(f"❌ Failed to install ffmpeg: {e}")
+            return False
 
 def pitch_shift_audio(input_path, output_path, target_freq=432, output_json_path=None):
     """
     Pitch shift audio from A=440Hz to target frequency (default A=432Hz)
+    Enhanced version with WAV conversion for better reliability
     
     Args:
         input_path: Path to input audio file (MP3, WAV, M4A, FLAC, etc.)
@@ -26,19 +45,35 @@ def pitch_shift_audio(input_path, output_path, target_freq=432, output_json_path
         dict: Processing results and metadata
     """
     
+    temp_wav = None
     try:
         print(f"[Python] Loading audio file: {input_path}")
         
-        # --- Step 1: Load your audio file ---
-        song = AudioSegment.from_file(input_path)
+        # --- Step 1: Ensure ffmpeg is available ---
+        if not ensure_ffmpeg():
+            raise Exception("ffmpeg is required but not available")
+        
+        # --- Step 2: Check input file exists ---
+        if not os.path.exists(input_path):
+            raise FileNotFoundError(f"Could not find {input_path}")
+        
+        # --- Step 3: Convert to WAV (more reliable for resampling) ---
+        temp_wav = tempfile.mktemp(suffix='.wav')
+        print(f"Converting to WAV for reliable processing...")
+        subprocess.run(["ffmpeg", "-y", "-i", input_path, temp_wav], check=True, 
+                      stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        print(f"✅ Successfully converted to WAV")
+        
+        # --- Step 4: Load audio with pydub ---
+        song = AudioSegment.from_file(temp_wav)
         print(f"✅ Successfully loaded audio using pydub")
         print(f"Audio loaded: duration={len(song)}ms, frame_rate={song.frame_rate}Hz, channels={song.channels}")
         
         duration_seconds = len(song) / 1000.0
         print(f"Processing {duration_seconds:.2f} seconds of audio...")
         
-        # --- Step 2: Calculate new frame rate ---
-        # Retune from 440 Hz -> 432 Hz
+        # --- Step 5: Calculate new playback rate ---
+        # 440 Hz -> 432 Hz shift
         if target_freq == 432:
             print(f"Converting A=440Hz to A=432Hz...")
         else:
@@ -49,15 +84,15 @@ def pitch_shift_audio(input_path, output_path, target_freq=432, output_json_path
         print(f"New frame rate: {new_rate}Hz")
         print(f"Pitch ratio: {target_freq/440.0:.4f}")
         
-        # --- Step 3: Apply the new playback rate ---
+        # --- Step 6: Apply retuning ---
         song_432 = song._spawn(song.raw_data, overrides={'frame_rate': new_rate})
         print(f"✅ Applied pitch shift using _spawn method")
         
-        # --- Step 4: Normalize back to standard 44.1kHz for compatibility ---
+        # --- Step 7: Normalize back to standard 44.1kHz for compatibility ---
         song_432 = song_432.set_frame_rate(44100)
         print(f"✅ Normalized to 44.1kHz for compatibility")
         
-        # --- Step 5: Export the result ---
+        # --- Step 8: Export result ---
         print(f"Saving processed audio: {output_path}")
         
         # Determine output format from file extension
@@ -79,7 +114,7 @@ def pitch_shift_audio(input_path, output_path, target_freq=432, output_json_path
         print(f"✅ Audio processing completed successfully!")
         print(f"Duration: {duration_seconds:.2f}s → {final_duration_seconds:.2f}s")
         print(f"Converted from A=440Hz to A={target_freq}Hz tuning")
-        print(f"Done! File saved as {output_path}")
+        print(f"✅ Done! Your retuned file is saved as {output_path}")
         
         # Save processing info
         processing_info = {
@@ -122,6 +157,15 @@ def pitch_shift_audio(input_path, output_path, target_freq=432, output_json_path
                 json.dump(error_info, f, indent=2)
         
         return error_info
+    
+    finally:
+        # Clean up temporary WAV file
+        if temp_wav and os.path.exists(temp_wav):
+            try:
+                os.remove(temp_wav)
+                print(f"🧹 Cleaned up temporary file")
+            except:
+                pass
 
 def main():
     parser = argparse.ArgumentParser(description='Pitch shift audio from A=440Hz to A=432Hz')
@@ -136,11 +180,6 @@ def main():
     parser.add_argument('--injection-gain', type=float, help='Ignored (compatibility)')
     
     args = parser.parse_args()
-    
-    # Check if input file exists
-    if not os.path.exists(args.input_file):
-        print(f"❌ Error: Input file '{args.input_file}' not found")
-        sys.exit(1)
     
     # Process the audio
     result = pitch_shift_audio(
