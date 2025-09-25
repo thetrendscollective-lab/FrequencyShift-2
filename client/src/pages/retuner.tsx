@@ -26,7 +26,12 @@ import {
   CheckCircle,
   Settings,
   UserPlus,
-  Lock
+  Lock,
+  Headphones,
+  Phone,
+  MessageCircle,
+  FileText,
+  Mic
 } from "lucide-react";
 import type { UploadResult } from "@uppy/core";
 import { useEffect } from "react";
@@ -51,6 +56,9 @@ export default function Retuner() {
       });
     }
   }, [isAuthenticated, isLoading, toast]);
+
+  // Check if user has Pro access
+  const isProUser = user?.subscriptionTier === 'pro' || user?.subscriptionTier === 'studio';
 
   const { data: usage } = useQuery({
     queryKey: ["/api/usage"],
@@ -403,13 +411,94 @@ export default function Retuner() {
                   </Select>
                 </div>
 
+                {/* Pro Features */}
+                {isProUser && (
+                  <>
+                    <div className="mb-8 p-6 bg-gradient-to-r from-purple-500/10 to-blue-500/10 rounded-xl border border-purple-200 dark:border-purple-800">
+                      <div className="flex items-center gap-2 mb-4">
+                        <Crown className="w-5 h-5 text-purple-600" />
+                        <h3 className="text-lg font-semibold text-purple-700 dark:text-purple-300">Pro Features Active</h3>
+                      </div>
+                      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                        <div className="flex items-center gap-2 text-sm">
+                          <Music className="w-4 h-4 text-purple-600" />
+                          <span>All Solfeggio Frequencies Available</span>
+                        </div>
+                        <div className="flex items-center gap-2 text-sm">
+                          <FileText className="w-4 h-4 text-purple-600" />
+                          <span>100MB File Limit (vs 50MB)</span>
+                        </div>
+                        <div className="flex items-center gap-2 text-sm">
+                          <Headphones className="w-4 h-4 text-purple-600" />
+                          <span>Studio Quality Processing</span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
+                      {/* Advanced Recording Tools */}
+                      <Card>
+                        <CardContent className="p-6">
+                          <div className="flex items-center gap-2 mb-4">
+                            <Headphones className="w-5 h-5 text-purple-600" />
+                            <h4 className="font-semibold">Advanced Recording Tools</h4>
+                            <Badge variant="secondary" className="bg-purple-100 text-purple-700">Pro</Badge>
+                          </div>
+                          <div className="space-y-3">
+                            <div className="p-3 border rounded-lg bg-gray-50 dark:bg-gray-800">
+                              <div className="flex items-center gap-2 mb-1">
+                                <Mic className="w-4 h-4" />
+                                <span className="font-medium text-sm">Studio Quality</span>
+                              </div>
+                              <p className="text-xs text-muted-foreground">48kHz high-resolution processing</p>
+                            </div>
+                            <div className="p-3 border rounded-lg bg-gray-50 dark:bg-gray-800">
+                              <div className="flex items-center gap-2 mb-1">
+                                <Settings className="w-4 h-4" />
+                                <span className="font-medium text-sm">Custom Presets</span>
+                              </div>
+                              <p className="text-xs text-muted-foreground">Save favorite frequency combinations</p>
+                            </div>
+                          </div>
+                        </CardContent>
+                      </Card>
+
+                      {/* Priority Support */}
+                      <Card>
+                        <CardContent className="p-6">
+                          <div className="flex items-center gap-2 mb-4">
+                            <Phone className="w-5 h-5 text-green-600" />
+                            <h4 className="font-semibold">Priority Support</h4>
+                            <Badge variant="secondary" className="bg-green-100 text-green-700">Pro</Badge>
+                          </div>
+                          <div className="space-y-3">
+                            <div className="p-3 border rounded-lg bg-green-50 dark:bg-green-900/20">
+                              <div className="flex items-center gap-2 mb-1">
+                                <Phone className="w-4 h-4 text-green-600" />
+                                <span className="font-medium text-sm">Phone Support</span>
+                              </div>
+                              <p className="text-xs font-mono bg-white dark:bg-gray-800 p-1 rounded border">+1 (555) 432-FREQ</p>
+                            </div>
+                            <div className="p-3 border rounded-lg bg-green-50 dark:bg-green-900/20">
+                              <Button variant="outline" size="sm" className="w-full" data-testid="button-live-chat">
+                                <MessageCircle className="w-4 h-4 mr-2" />
+                                Start Live Chat
+                              </Button>
+                            </div>
+                          </div>
+                        </CardContent>
+                      </Card>
+                    </div>
+                  </>
+                )}
+
                 {/* Upload Area */}
                 <div className="mb-8">
                   {!uploadedFile ? (
                     <ObjectUploader
                       maxNumberOfFiles={1}
-                      maxFileSize={52428800} // 50MB
-                      acceptedFileTypes={['.mp3', '.wav', '.m4a', '.aac']}
+                      maxFileSize={isProUser ? 104857600 : 52428800} // 100MB for Pro, 50MB for others
+                      acceptedFileTypes={isProUser ? ['.mp3', '.wav', '.m4a', '.aac', '.flac', '.ogg'] : ['.mp3', '.wav', '.m4a', '.aac']}
                       onGetUploadParameters={handleGetUploadParameters}
                       onComplete={handleUploadComplete}
                       buttonClassName="w-full h-32 border-2 border-dashed border-border rounded-xl hover:border-primary/50 transition-colors group"
@@ -419,8 +508,13 @@ export default function Retuner() {
                           <Upload className="w-8 h-8 text-primary" />
                         </div>
                         <h3 className="text-xl font-semibold mb-2">Upload Your Song</h3>
-                        <p className="text-muted-foreground mb-2">Click to select your MP3, WAV, M4A, or AAC file</p>
-                        <p className="text-sm text-muted-foreground">Maximum file size: 50MB</p>
+                        <p className="text-muted-foreground mb-2">
+                          Click to select your {isProUser ? 'MP3, WAV, M4A, AAC, FLAC, or OGG' : 'MP3, WAV, M4A, or AAC'} file
+                        </p>
+                        <p className="text-sm text-muted-foreground">
+                          Maximum file size: {isProUser ? '100MB' : '50MB'}
+                          {isProUser && <span className="text-purple-600 font-medium"> (Pro)</span>}
+                        </p>
                       </div>
                     </ObjectUploader>
                   ) : (
