@@ -507,29 +507,17 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const downloadFilename = `${baseName}_${audioFile.targetFrequency}Hz.${extension}`;
 
       try {
-        // Use object storage service to serve the file
-        const objectStorageService = new ObjectStorageService();
-        const objectFile = await objectStorageService.getObjectEntityFile(audioFile.processedObjectPath);
+        // processedObjectPath is a full URL, so we can redirect directly to it
+        console.log(`📦 Serving processed audio: ${downloadFilename} for user ${userId}`);
+        console.log(`📁 Processed file URL: ${audioFile.processedObjectPath}`);
         
-        // Verify user can access this processed file
-        const canAccess = await objectStorageService.canAccessObjectEntity({
-          objectFile,
-          userId: userId,
-          requestedPermission: ObjectPermission.READ,
-        });
-
-        if (!canAccess) {
-          return res.status(403).json({ error: "Access denied to processed file" });
-        }
-
         // Set appropriate headers for audio download
         res.setHeader('Content-Type', 'audio/wav');
         res.setHeader('Content-Disposition', `attachment; filename="${downloadFilename}"`);
         res.setHeader('Cache-Control', 'no-cache');
 
-        // Stream the processed audio file
-        console.log(`📦 Serving processed audio: ${downloadFilename} for user ${userId}`);
-        objectStorageService.downloadObject(objectFile, res);
+        // Redirect to the processed file URL for download
+        res.redirect(audioFile.processedObjectPath);
 
       } catch (storageError) {
         console.error("Error accessing processed file:", storageError);
