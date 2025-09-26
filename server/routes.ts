@@ -507,17 +507,36 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const downloadFilename = `${baseName}_${audioFile.targetFrequency}Hz.${extension}`;
 
       try {
-        // processedObjectPath is a full URL, so we can redirect directly to it
+        // Get the file from Google Cloud Storage and stream it
+        const objectStorageService = new ObjectStorageService();
         console.log(`📦 Serving processed audio: ${downloadFilename} for user ${userId}`);
         console.log(`📁 Processed file URL: ${audioFile.processedObjectPath}`);
         
+        // Parse the storage URL to get bucket and object path
+        const url = new URL(audioFile.processedObjectPath);
+        const pathParts = url.pathname.split('/');
+        const bucketName = pathParts[1]; // First part after /
+        const objectPath = pathParts.slice(2).join('/'); // Rest of the path
+        
+        // Get the file object from Google Cloud Storage  
+        const { Storage } = await import('@google-cloud/storage');
+        const storage = new Storage();
+        const bucket = storage.bucket(bucketName);
+        const file = bucket.file(objectPath);
+        
+        // Check if file exists
+        const [exists] = await file.exists();
+        if (!exists) {
+          return res.status(404).json({ error: "Processed file not found in storage" });
+        }
+
         // Set appropriate headers for audio download
         res.setHeader('Content-Type', 'audio/wav');
         res.setHeader('Content-Disposition', `attachment; filename="${downloadFilename}"`);
         res.setHeader('Cache-Control', 'no-cache');
 
-        // Redirect to the processed file URL for download
-        res.redirect(audioFile.processedObjectPath);
+        // Stream the file directly to the response
+        await objectStorageService.downloadObject(file, res);
 
       } catch (storageError) {
         console.error("Error accessing processed file:", storageError);
