@@ -507,35 +507,24 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const downloadFilename = `${baseName}_${audioFile.targetFrequency}Hz.${extension}`;
 
       try {
-        // Get the file from Google Cloud Storage and stream it
+        // Get the file using the existing ObjectStorageService which is properly configured
         const objectStorageService = new ObjectStorageService();
         console.log(`📦 Serving processed audio: ${downloadFilename} for user ${userId}`);
         console.log(`📁 Processed file URL: ${audioFile.processedObjectPath}`);
         
-        // Parse the storage URL to get bucket and object path
-        const url = new URL(audioFile.processedObjectPath);
-        const pathParts = url.pathname.split('/');
-        const bucketName = pathParts[1]; // First part after /
-        const objectPath = pathParts.slice(2).join('/'); // Rest of the path
+        // Convert the storage URL to a normalized object entity path
+        const normalizedPath = objectStorageService.normalizeObjectEntityPath(audioFile.processedObjectPath);
+        console.log(`🔗 Normalized path: ${normalizedPath}`);
         
-        // Get the file object from Google Cloud Storage  
-        const { Storage } = await import('@google-cloud/storage');
-        const storage = new Storage();
-        const bucket = storage.bucket(bucketName);
-        const file = bucket.file(objectPath);
+        // Get the file object using the existing service method
+        const file = await objectStorageService.getObjectEntityFile(normalizedPath);
         
-        // Check if file exists
-        const [exists] = await file.exists();
-        if (!exists) {
-          return res.status(404).json({ error: "Processed file not found in storage" });
-        }
-
         // Set appropriate headers for audio download
         res.setHeader('Content-Type', 'audio/wav');
         res.setHeader('Content-Disposition', `attachment; filename="${downloadFilename}"`);
         res.setHeader('Cache-Control', 'no-cache');
 
-        // Stream the file directly to the response
+        // Stream the file directly to the response using the service
         await objectStorageService.downloadObject(file, res);
 
       } catch (storageError) {
