@@ -1,0 +1,104 @@
+import express from "express";
+import multer from "multer";
+import path from "path";
+import fs from "fs";
+import ffmpegPath from "ffmpeg-static";
+import ffmpeg from "fluent-ffmpeg";
+
+const router = express.Router();
+const upload = multer({ dest: "/tmp" });
+
+if (!ffmpegPath) {
+  throw new Error("FFmpeg binary not found. Ensure ffmpeg-static is installed.");
+}
+ffmpeg.setFfmpegPath(ffmpegPath);
+
+/**
+ * Pitch math:
+ *  - factor = targetHz / 440
+ *  - We do the “sample-rate trick”:
+ *       asetrate=orig_sr * factor   (raises/lowers pitch AND speed)
+ *       aresample=orig_sr           (brings sample rate back)
+ *       atempo = 1/factor           (restores tempo)
+ *  - atempo only supports 0.5..2.0 per stage → chain if needed
+ */
+function atempoChain(factor: number) {
+  const target = 1 / factor; // tempo correction
+  const chain: string[] = [];
+  let remaining = target;
+
+  // split into 0.5..2.0 chunks
+  while (remaining < 0.5 || remaining > 2.0) {
+    if (remaining > 2.0) {
+      chain.push("atempo=2.0");
+      remaining = remaining / 2.0;
+    } else {
+      chain.push("atempo=0.5");
+      remaining = remaining / 0.5;
+    }
+  }
+  chain.push(`atempo=${remaining.toFixed(6)}`);
+  return chain.join(",");
+}
+
+router.post("/api/retune", upload.single("audio"), async (req, res) => {
+  try {
+    const targetHz = Number(req.query.targetHz ?? req.body.targetHz);
+    if (!req.file) return res.status(400).json({ error: "No audio file uploaded (field name: audio)" });
+    if (!targetHz || !isFinite(targetHz)) return res.status(400).json({ error: "Invalid targetHz" });
+
+    // Guardrails: allow reasonable tuning range
+    if (targetHz < 400 || targetHz > 528) {
+      return res.status(400).json({ error: "targetHz out of supported range (400–528)" });
+    }
+
+    const inputPath = req.file.path;
+    const ext = path.extname(req.file.originalname || ".mp3") || ".mp3";
+    const outPath = path.join("/tmp", `${path.parse(req.file.filename).name}-retuned${ext}`);
+
+    // Use 48k as “anchor” SR (works well for music)
+    const anchorSr = 48000;
+    const factor = targetHz / 440;
+    const tempoFix = atempoChain(factor);
+
+    // Build the filter chain
+    // NOTE: We force input to anchorSr first for stable results
+    const af = [
+      `aresample=${anchorSr}:resampler=soxr`,
+      `asetrate=${Math.round(anchorSr * factor)}`,
+      `aresample=${anchorSr}:resampler=soxr`,
+      `${tempoFix}`,
+      "dynaudnorm" // gentle normalization to avoid clipping
+    ].join(",");
+
+    // Encode to same container by extension; default to mp3
+    const format = ext.replace(".", "").toLowerCase() || "mp3";
+    const codec = format === "wav" ? "pcm_s16le" : (format === "m4a" || format === "aac" ? "aac" : "libmp3lame");
+
+    await new Promise<void>((resolve, reject) => {
+      ffmpeg(inputPath)
+        .audioFilters(af)
+        .audioCodec(codec)
+        .outputOptions(
+          ...(codec === "libmp3lame" ? ["-q:a 2"] : []), // VBR quality for mp3
+        )
+        .on("end", () => resolve())
+        .on("error", (err) => reject(err))
+        .save(outPath);
+    });
+
+    // Stream the result back, then clean up
+    res.setHeader("Content-Disposition", `attachment; filename="retuned${ext}"`);
+    const stream = fs.createReadStream(outPath);
+    stream.on("close", () => {
+      fs.existsSync(inputPath) && fs.unlinkSync(inputPath);
+      fs.existsSync(outPath) && fs.unlinkSync(outPath);
+    });
+    stream.pipe(res);
+  } catch (err: any) {
+    console.error(err);
+    return res.status(500).json({ error: "Retune failed", details: String(err?.message || err) });
+  }
+});
+
+export default router;
